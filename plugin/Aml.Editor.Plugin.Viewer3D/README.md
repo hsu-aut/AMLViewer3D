@@ -30,6 +30,19 @@ Without a network, download the package from the
 package source in the PlugIn Manager; the package asks for nothing the editor
 does not bring.
 
+## AutomationML editions
+
+A line at the top of the view names the edition of the open document. The plugin
+works with AutomationML Edition 2 only and leaves any other edition alone.
+
+| Edition | Line | Plugin |
+|---|---|---|
+| 2 | `AutomationML Edition 2 (AutomationML 2.10)` | works |
+| 1 | `AutomationML Edition 1 (CAEX 2.15)` | works as before |
+| other | `This document is written for AutomationML 3.0. AML 3D Viewer works with AutomationML Edition 2 (CAEX 3.0, AutomationML 2.10) only and leaves it alone.` | the view stays empty, nothing is read or changed |
+
+Edition 1 is named in the line and otherwise treated as before.
+
 ## More
 
 - [Changes](https://github.com/hsu-aut/AMLViewer3D/blob/main/CHANGELOG.md)

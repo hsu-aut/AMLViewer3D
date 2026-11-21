@@ -5,6 +5,13 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Plugin: a line at the top of the view names the AutomationML edition of the open
+  document. A document of another edition than Edition 2 is left alone: the plugin keeps
+  no reference to it, the 3D view is emptied and the line says why. Edition 1
+  (CAEX 2.15) is worked with as before.
+
 ## [0.1.0]
 
 First version: a page for the browser and a plugin for the AutomationML Editor 6.4.
