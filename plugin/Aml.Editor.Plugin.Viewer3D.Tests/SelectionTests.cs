@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Aml.Editor.Plugin.Viewer3D.Tests;
 
+[Collection("Engine")]
 public class SelectionTests
 {
     [Fact]
