@@ -11,6 +11,12 @@
         <TabItem>
             <TabItem.Header><TextBlock Text="3D" FontSize="13"/></TabItem.Header>
             <DockPanel>
+                <!-- The AutomationML edition of the open document (see UpdateEditionLine). -->
+                <Border x:Name="EditionBand" DockPanel.Dock="Top" Visibility="Collapsed" Padding="8,2,8,3"
+                        BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" BorderThickness="0,0,0,1">
+                    <TextBlock x:Name="EditionText" TextWrapping="Wrap" FontSize="11" Opacity="0.75"
+                               Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
+                </Border>
                 <!-- Everything lives here, nothing on the editor's toolbar: the editor shows
                      the commands of one plugin at a time there. The status sits next to the
                      toolbar, not in it: in a narrow panel a toolbar moves what does not fit into

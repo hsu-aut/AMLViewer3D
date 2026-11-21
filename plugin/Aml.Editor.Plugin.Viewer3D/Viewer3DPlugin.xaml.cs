@@ -19,6 +19,7 @@ using System.Windows.Media;
 using Aml.Editor.Plugin.Contracts;
 using Aml.Editor.Plugin.Viewer3D.Bridge;
 using Aml.Editor.Plugin.Viewer3D.Diagnostics;
+using Aml.Editor.Plugin.Viewer3D.Editions;
 using Aml.Editor.Plugin.WPFBase;
 using Aml.Engine.CAEX;
 using Aml.Engine.CAEX.Extensions;
@@ -32,7 +33,11 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
 
     private readonly ViewerView _viewer;
     private readonly Queue<string> _logLines = new();
+    // The document the plugin works with; null without one and for a document of another
+    // edition (only AttachDocument sets it).
     private CAEXDocument? _document;
+    // The edition of the document the editor has open; null without one.
+    private AmlEditionInfo? _edition;
     private string? _theme;
     // Counts documents sent to the page; "loaded" for an older one is ignored.
     private int _ticket;
@@ -43,6 +48,9 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
     internal string? FilePathOverride { get; set; }
 
     internal ViewerView Viewer => _viewer;
+
+    /// <summary>For tests: the document the plugin works with, null for none or one of another edition.</summary>
+    internal CAEXDocument? Document => _document;
 
     public Viewer3DPlugin()
     {
@@ -162,10 +170,12 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
         try
         {
             _document = null;
+            _edition = null;
             _editorSelection = null;
             _ticket++;
             _viewer.Clear();
             ShowPlaceholder(NoDocument);
+            UpdateEditionLine();
             SetStatus("");
         }
         catch (Exception ex)
@@ -188,9 +198,71 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
             Dispatcher.Invoke(() => Attach(document));
             return;
         }
+        AttachDocument(document);
+    }
+
+    /// <summary>
+    /// The one way a document enters the plugin: DocumentLoaded, the lookup when the view
+    /// is loaded and Reload all end here. Only AutomationML Edition 2 is worked with (Edition 1
+    /// as before); a document of another edition is left alone, as if none were open.
+    /// </summary>
+    private void AttachDocument(CAEXDocument document)
+    {
+        var edition = AmlEditions.Of(document);
+        _edition = edition;
+        if (edition.Edition == AmlEdition.Other)
+        {
+            var reason = LineText(edition);
+            PluginLog.Warn($"The open document is written for {edition.Describe()}; AML 3D Viewer works with AutomationML Edition 2 only and leaves it alone.");
+            _document = null;                // no reference: every path that needs a document is off
+            _editorSelection = null;
+            _ticket++;                       // an older document finishing late is ignored
+            _viewer.Clear();                 // the 3D view is emptied
+            ShowPlaceholder(reason);
+            SetStatus(reason);
+            UpdateEditionLine();
+            return;
+        }
         if (!ReferenceEquals(document, _document)) _editorSelection = null;
         _document = document;
+        UpdateEditionLine();
         SendDocument();
+    }
+
+    /// <summary>The text of the edition line; for another edition also the reason shown in place of the view.</summary>
+    private static string LineText(AmlEditionInfo e)
+    {
+        var name = e.Standard ?? "CAEX " + e.CaexVersion;
+        return e.Edition switch
+        {
+            AmlEdition.Edition2 => $"AutomationML Edition 2 ({name})",
+            AmlEdition.Edition1 => $"AutomationML Edition 1 (CAEX {e.CaexVersion})",
+            _ => $"This document is written for {name}. AML 3D Viewer works with AutomationML Edition 2 (CAEX 3.0, AutomationML 2.10) only and leaves it alone.",
+        };
+    }
+
+    /// <summary>The line at the top of the view (EditionBand, EditionText in the XAML); hidden without a document.</summary>
+    private void UpdateEditionLine()
+    {
+        var e = _edition;
+        EditionBand.Visibility = e == null ? Visibility.Collapsed : Visibility.Visible;
+        if (e == null) return;
+        var other = e.Edition == AmlEdition.Other;
+        EditionText.Text = LineText(e);
+        if (other)
+        {
+            EditionBand.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xCE));
+            EditionText.Foreground = Brushes.Black;
+            EditionText.Opacity = 1;
+            EditionText.FontSize = 12;
+        }
+        else
+        {
+            EditionBand.ClearValue(System.Windows.Controls.Border.BackgroundProperty);
+            EditionText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MahApps.Brushes.ThemeForeground");
+            EditionText.Opacity = 0.75;
+            EditionText.FontSize = 11;
+        }
     }
 
     /// <summary>
@@ -252,10 +324,11 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
                 SetStatus("Starting the viewer again …");
                 return;
             }
-            if (_document == null && EditorAccess.TryFindOpenDocument() is { } open) _document = open;
+            if (_document == null && EditorAccess.TryFindOpenDocument() is { } open) AttachDocument(open);
             if (_document == null)
             {
-                SetStatus("No AML document is open.");
+                // Another edition: AttachDocument has said why; otherwise none is open.
+                if (_edition == null) SetStatus("No AML document is open.");
                 return;
             }
             SendDocument();
