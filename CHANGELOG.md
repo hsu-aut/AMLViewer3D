@@ -7,6 +7,14 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Live values: the view follows the values of the open document as they change, in the
+  editor or written by another plugin into the same document (AMLOpcUa while its live values
+  run). A joint follows a value named like it, or one linked to it by an `InternalLink` between
+  a `COLLADAInterface` naming the joint and a `SignalInterface` (with `Factor` and `Offset`).
+  Its slider shows the value it follows. An element whose alarm (OPC 10000-9, as AMLOpcUa
+  writes it) is active gets a red or orange frame, and the status line names it. See
+  `docs/live-values.md`.
+
 - Plugin: a line at the top of the view names the AutomationML edition of the open
   document. A document of another edition than Edition 2 is left alone: the plugin keeps
   no reference to it, the 3D view is emptied and the line says why. Edition 1

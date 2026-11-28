@@ -110,6 +110,7 @@ which the node is defined, while the scene holds copies of it inside other files
 | host to page | `clear` | no document |
 | host to page | `select {id}` | the editor selected an element (null: nothing) |
 | host to page | `setTheme {theme}` | "dark" or "light" |
+| host to page | `values {changes: [{id, path, value}]}` | values of the document changed: element ID, attribute path below it, value ([live-values.md](live-values.md)) |
 
 A new `open` stops the load in progress (its worker pool is disposed); a `loaded` with an
 old ticket is ignored by the plugin.
