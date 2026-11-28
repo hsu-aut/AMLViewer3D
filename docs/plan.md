@@ -314,6 +314,37 @@ dotnet build plugin/Aml.Editor.Plugin.Viewer3D.Probe -c Release   # the probe on
 - **Tests of the worker path** must hand typed arrays over (`structuredClone` with
   `transfer`); copying hides errors.
 
+## Changes from other work
+
+Read this before continuing here: work driven from another repository changed this one.
+
+### 2026-11-28: live values (AMLOpcUa idea programme, idea 19)
+
+- **Why:** the 3D view shows the plant moving while AMLOpcUa (another editor plugin) has live
+  values on. The two plugins share no code and no channel; both get the same `CAEXDocument`
+  from the editor, and AMLOpcUa writes the plant's values into it. That the object is shared was
+  checked in the real editor 6.4.3.8 before building.
+- **Branch:** `feature/live-values` on `feature/aml-edition` (commits `0e39403` to `009d494` and
+  the docs after), local, not pushed, not merged. Would be released as 0.2.0.
+- **What changed:**
+  - plugin: `Bridge/ValueWatch.cs` listens to `XDocument.Changed`/`Changing` and reports
+    attribute values of InternalElements; `Viewer3DPlugin.Live.cs` sends them to the page as
+    the new message `values` (only for the document the page shows);
+  - page: `src/scene/live.ts` (joints follow values by name or by a link, alarm frames),
+    `reader.ts` reads `jointLinks` and the attributes `Factor`/`Offset`, `cell.ts` draws no
+    joint interface and has `setJoints`, `main.ts` wires it and exposes `window.live`;
+  - probe: step 7b (a changed value moves its joint);
+  - docs: [live-values.md](live-values.md) holds the rules; the message is in the table above.
+- **Behaviour that changes for existing documents:** an element below a mechanism that is named
+  like a joint and has a `Value` attribute now sets that joint when the document loads.
+- **Open:** creating a joint link by hand from the slider (the viewer would write into the
+  document for the first time); alarms that only the server knows (would need a channel to
+  AMLOpcUa); deferred review minors in the AMLOpcUa workbench ledger
+  `AML/_werkbank-amlopcua/live-3d/ledger.md`.
+- **Demo:** `data/mps500/MPS500_live_demo.aml` (local only, built by
+  `AML/_werkbank-amlopcua/live-3d/make_demo.py`): open it, start AMLOpcUa's practice plant,
+  connect, switch live values on, show the AML3DViewer tab.
+
 ## Next
 
 1. **Open question (visible behaviour):** a selection in the document's own libraries
