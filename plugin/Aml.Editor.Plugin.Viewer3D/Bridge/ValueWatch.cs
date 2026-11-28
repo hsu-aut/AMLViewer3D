@@ -4,6 +4,8 @@
 // they share the document the editor hands both of them. This listens to its XML and reports
 // each attribute whose value changed, with the element it belongs to.
 //
+// Names are compared without their namespace: CAEX 3.0 has one, CAEX 2.15 none.
+//
 // A server sends many values at once; they are gathered and reported together on the next
 // turn of the caller's queue (`later`), the newest value per attribute.
 
@@ -17,8 +19,6 @@ internal sealed record ValueChange(string ElementId, string AttributePath, strin
 
 internal sealed class ValueWatch : IDisposable
 {
-    private static readonly XNamespace Caex = "http://www.dke.de/CAEX";
-
     private readonly XDocument? _xml;
     private readonly Action<IReadOnlyList<ValueChange>> _changed;
     private readonly Action<Action> _later;
@@ -36,6 +36,8 @@ internal sealed class ValueWatch : IDisposable
         if (_xml != null) _xml.Changed += OnChanged;
     }
 
+    private static bool Is(XElement? e, string name) => e?.Name.LocalName == name;
+
     private void OnChanged(object? sender, XObjectChangeEventArgs e)
     {
         if (_disposed) return;
@@ -43,10 +45,10 @@ internal sealed class ValueWatch : IDisposable
         var node = sender as XObject;
         var element = node as XElement ?? node?.Parent;
         if (element == null) return;
-        if (element.Name == Caex + "Value") element = element.Parent;
-        else if (node is XElement { Name.LocalName: not "Value" }) return;
-        if (element?.Name != Caex + "Attribute") return;
-        if (element.Ancestors(Caex + "InternalElement").FirstOrDefault() is not { } owner) return;
+        if (Is(element, "Value")) element = element.Parent;
+        else if (node is XElement) return;
+        if (!Is(element, "Attribute")) return;
+        if (element!.Ancestors().FirstOrDefault(a => Is(a, "InternalElement")) is not { } owner) return;
         _pending[element] = owner;
         if (_queued) return;
         _queued = true;
@@ -60,8 +62,8 @@ internal sealed class ValueWatch : IDisposable
         var batch = _pending.Select(p => new ValueChange(
             (string?)p.Value.Attribute("ID") ?? "",
             // The attributes from the element down to this one: an element never lies inside an attribute.
-            string.Join("/", p.Key.AncestorsAndSelf(Caex + "Attribute").Reverse().Select(a => (string?)a.Attribute("Name") ?? "")),
-            (string?)p.Key.Element(Caex + "Value"))).ToList();
+            string.Join("/", p.Key.AncestorsAndSelf().TakeWhile(a => Is(a, "Attribute")).Reverse().Select(a => (string?)a.Attribute("Name") ?? "")),
+            p.Key.Elements().FirstOrDefault(v => Is(v, "Value")) is { } v ? v.Value : null)).ToList();
         _pending.Clear();
         _changed(batch);
     }

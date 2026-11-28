@@ -218,6 +218,42 @@ internal static class Program
         }
         else Line($"      three quick reloads not checked: one load takes only {single.TotalSeconds:0.0} s ({loads} reported)");
 
+        // 7b. Live values: a value named like a joint, changed in the document (as the editor or
+        //     AMLOpcUa change it), moves the joint, and its slider names the value.
+        var jointInfo = Unquote(await Eval(plugin, "(() => { const ok = j => j.min === null || j.max === null || j.min < j.max; " +
+            "const m = window.cell.mechanisms.find(m => m.joints.some(ok)); if (!m) return ''; const j = m.joints.find(ok); " +
+            "return JSON.stringify([m.element.id, j.name, j.min, j.max]); })()"));
+        if (jointInfo.Length > 0 && JsonSerializer.Deserialize<JsonElement[]>(jointInfo) is { } info
+            && document.FindByID(info[0].GetString()!, true, null) is InternalElementType owner)
+        {
+            var jointName = info[1].GetString()!;
+            double? low = info[2].ValueKind == JsonValueKind.Number ? info[2].GetDouble() : null;
+            double? high = info[3].ValueKind == JsonValueKind.Number ? info[3].GetDouble() : null;
+            var wanted = low is { } l && high is { } h ? Math.Round(l + (h - l) * 0.3, 3) : 10;
+            var value = owner.InternalElement.Append(jointName);
+            value.Attribute.Append("Value").Value = "0";
+            loads = 0;
+            plugin.Attach(document);
+            await Until(() => loads == 1, TimeSpan.FromMinutes(5));
+            value.Attribute["Value"]!.Value = wanted.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var name = JsonSerializer.Serialize(jointName);
+            var jointNow = $"(() => {{ const j = window.cell.mechanisms.flatMap(m => m.joints).find(j => j.name === {name} && j.mechanism.element.id === {JsonSerializer.Serialize(owner.ID)}); return j ? j.value : null; }})()";
+            var moved = await Until(async () => double.TryParse(await Eval(plugin, jointNow), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) && Math.Abs(v - wanted) < 1e-6, TimeSpan.FromSeconds(10));
+            Check(moved, $"a value named like the joint '{jointName}' of {owner.Name}, changed in the document, moves the joint to {wanted}");
+            plugin.ChangeSelectedObject(owner);
+            var tagged = await Until(async () => Unquote(await Eval(plugin,
+                $"[...document.querySelectorAll('.joint .source')].some(s => s.textContent.includes({name})) ? 'yes' : 'no'")) == "yes", TimeSpan.FromSeconds(5));
+            Check(tagged, "its slider names the value it follows");
+            Check(Unquote(await Eval(plugin, "document.getElementById('live-status')?.textContent ?? ''")).Contains("follow"), "the status line says that joints follow values");
+            await Capture(plugin, Path.Combine(output, "4b-live.png"));
+            value.Node.Remove();
+            loads = 0;
+            plugin.Attach(document);
+            await Until(() => loads == 1, TimeSpan.FromMinutes(5));
+        }
+        else Line("      live values not checked: no movable joint");
+
         // 8. The page cannot be navigated away from the viewer.
         await Eval(plugin, "location.href = 'https://example.com/'; 1");
         await Task.Delay(1500);

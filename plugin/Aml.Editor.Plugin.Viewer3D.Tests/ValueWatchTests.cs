@@ -68,6 +68,23 @@ public class ValueWatchTests
         Assert.Empty(seen);
     }
 
+    // Probe on the robot cell (2026-11-28): CAEX 2.15 has no XML namespace, and no change was heard.
+    [Fact]
+    public void A_value_of_a_CAEX_2_15_document_is_reported_as_well()
+    {
+        var doc = CAEXDocument.New_CAEXDocument(CAEXDocument.CAEXSchema.CAEX2_15);
+        var arm = doc.CAEXFile.InstanceHierarchy.Append("Plant").InternalElement.Append("Arm");
+        arm.Attribute.Append("Value").Value = "0";
+        var later = new List<Action>();
+        var seen = new List<ValueChange>();
+        using var watch = new ValueWatch(doc, c => seen.AddRange(c), later.Add);
+
+        arm.Attribute["Value"]!.Value = "45";
+        foreach (var a in later.ToList()) a();
+
+        Assert.Equal(new ValueChange(arm.ID, "Value", "45"), Assert.Single(seen));
+    }
+
     [Fact]
     public void After_disposing_nothing_is_reported()
     {
