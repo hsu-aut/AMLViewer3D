@@ -170,6 +170,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
         try
         {
             _document = null;
+            FollowValues(null);
             _edition = null;
             _editorSelection = null;
             _ticket++;
@@ -215,6 +216,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
             var reason = LineText(edition);
             PluginLog.Warn($"The open document is written for {edition.Describe()}; AML 3D Viewer works with AutomationML Edition 2 only and leaves it alone.");
             _document = null;                // no reference: every path that needs a document is off
+            FollowValues(null);
             _editorSelection = null;
             _ticket++;                       // an older document finishing late is ignored
             _viewer.Clear();                 // the 3D view is emptied
@@ -225,6 +227,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
         }
         if (!ReferenceEquals(document, _document)) _editorSelection = null;
         _document = document;
+        FollowValues(document);
         UpdateEditionLine();
         SendDocument();
     }
