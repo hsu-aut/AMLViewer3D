@@ -49,6 +49,7 @@ main { position: relative; overflow: hidden; }
 .joint { margin: 8px 0 12px; }
 .joint label { display: flex; justify-content: space-between; }
 .joint input[type=range] { width: 100%; }
+.joint .source { flex: 1; margin: 0 8px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .joint .limits { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; }
 button:hover { background: var(--hover); }

@@ -37,5 +37,6 @@ public partial class Viewer3DPlugin
             PluginLog.Info($"Values change in the open document ({changes.Count} at once, e.g. {first.AttributePath} of {first.ElementId} = {first.Value}); the view follows them.");
         }
         PluginLog.Debug($"{changes.Count} value(s) changed.");
+        _viewer.SendValues(changes);
     }
 }

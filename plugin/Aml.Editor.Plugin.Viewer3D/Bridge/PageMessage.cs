@@ -46,6 +46,7 @@ public static class MessageType
     public const string Open = "open";
     public const string Select = "select";
     public const string SetTheme = "setTheme";
+    public const string Values = "values";
     public const string Clear = "clear";
 
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = false };

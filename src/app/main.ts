@@ -12,6 +12,7 @@ import { ColladaStore, decodeName } from '../collada/store';
 import { WorkerPool } from '../collada/pool';
 import { buildCell, elementOf, type Cell, type CellElement, type CellJoint, type Mechanism } from '../scene/cell';
 import { isHosted, onHostMessage, post } from './host';
+import { Live, type ValueChange } from '../scene/live';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -84,6 +85,11 @@ let cell: Cell | null = null;
 const rows = new Map<string, { row: HTMLElement; box: HTMLElement; el: AmlElement }>();
 let selected: string | null = null;
 let helper: THREE.BoxHelper | null = null;
+/** Joints following values and alarm frames of the document shown; values that came while it loaded. */
+let live: Live | null = null;
+let pendingValues: ValueChange[] = [];
+/** The sliders shown, to follow their joints when values move them. */
+const shownSliders = new Map<CellJoint, () => void>();
 /** Inside the editor: the element the editor has selected, shown again after every load. */
 let hostSelection: string | null = null;
 
@@ -198,6 +204,7 @@ const movable = (mech: Mechanism) => mech.joints.filter(j => !(j.min !== null &&
 
 function jointPanel(mech: Mechanism) {
   const box = document.createElement('div');
+  shownSliders.clear();
   const joints = movable(mech);
   const main = joints.filter(j => /(^|_)(joint|axis|achse)[ _]?\d+$/i.test(j.name));
   const primary = main.length ? main : joints.slice(0, 12);
@@ -238,6 +245,17 @@ function slider(j: CellJoint) {
   const v = div.querySelector('.v')!;
   const input = div.querySelector('input')!;
   v.textContent = fmt(shown(j.value));
+  const source = live?.sources.find(s => s.joint === j);
+  if (source) {
+    const tag = document.createElement('span');
+    tag.className = 'source';
+    tag.textContent = `\u26D3 ${source.label}`;
+    tag.title = source.how === 'link'
+      ? `Follows the value of ${source.label} (linked; x ${source.factor} + ${source.offset})`
+      : `Follows the value of ${source.label} (same name)`;
+    div.querySelector('label')!.insertBefore(tag, v);
+  }
+  shownSliders.set(j, () => { input.value = String(shown(j.value)); v.textContent = fmt(shown(j.value)); });
   input.addEventListener('input', () => {
     cell!.setJoint(j, +input.value / scale);
     v.textContent = fmt(+input.value);
@@ -312,6 +330,8 @@ function disposeCell() {
   materials.forEach(m => m.dispose());
   textures.forEach(t => t.dispose());
   cell = null;
+  live = null;
+  shownSliders.clear();
   (window as unknown as { cell: Cell | null }).cell = null;
   $('tree').innerHTML = '';
   $('mechs').innerHTML = '';
@@ -364,6 +384,9 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
     cell = built;
     (window as unknown as { cell: Cell }).cell = cell;   // for the console and browser tests
     scene.add(cell.world);
+    live = new Live(cell);
+    if (pendingValues.length) live.apply(pendingValues);
+    pendingValues = [];
     focus(cell.world, 0.9);
     buildTree(aml);
     buildMechanismList();
@@ -372,7 +395,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
       const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null;
       if (g) tris += (g.index?.count ?? g.attributes.position?.count ?? 0) / 3;
     });
-    const issues = [...new Set([...store.stats.missing, ...cell.problems])];
+    const issues = [...new Set([...store.stats.missing, ...cell.problems, ...live.problems])];
     const seconds = (performance.now() - t0) / 1000;
     $('status').innerHTML = [
       `${aml.byId.size} elements`,
@@ -381,7 +404,8 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
       `${cell.mechanisms.length} mechanisms, ${cell.attachments.length} attached parts`,
       `ready in ${seconds.toFixed(1)} s`,
       issues.length ? `<span style="color:var(--warn)" title="${esc(issues.slice(0, 30).join('\n'))}">${issues.length} problems</span>` : 'no problems',
-    ].join(' · ');
+    ].join(' · ') + '<span id="live-status"></span>';
+    showLiveStatus();
     $('loading').style.display = 'none';
     redraw();
     post({
@@ -407,6 +431,30 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
   }
 }
 
+/** Values of the document changed: joints that follow them move, alarm frames change. */
+function takeValues(changes: ValueChange[]) {
+  if (!live) {
+    pendingValues.push(...changes);                         // the document is loading
+    return;
+  }
+  live.apply(changes);
+  for (const s of live.sources) shownSliders.get(s.joint)?.();
+  helper?.update();
+  showLiveStatus();
+  redraw();
+}
+
+/** "Live: 3 joints follow values · alarm: Speed too high" at the end of the status line. */
+function showLiveStatus() {
+  const box = document.getElementById('live-status');
+  if (!box || !live) return;
+  const alarms = live.active();
+  const parts: string[] = [];
+  if (live.sources.length) parts.push(`${live.sources.length} joint${live.sources.length === 1 ? '' : 's'} follow${live.sources.length === 1 ? 's' : ''} values`);
+  if (alarms.length) parts.push(`<span style="color:${alarms[0].color === 'red' ? '#e0201c' : '#f08c00'}">${alarms.length === 1 ? `alarm: ${esc(alarms[0].message)}` : `${alarms.length} alarms`}</span>`);
+  box.innerHTML = parts.length ? ` · Live: ${parts.join(' · ')}` : '';
+}
+
 /** No document (the editor closed it). */
 function clearDocument() {
   ++opening;
@@ -425,6 +473,7 @@ if (isHosted) {
   onHostMessage(message => {
     if (message.type === 'open') {
       hostSelection = null;                                   // the host sends its selection after the document
+      pendingValues = [];                                     // the text holds the values as they are now
       openDocument(message.aml, new URL(message.name, message.base).href, { hostTicket: message.ticket, drive: message.drive });
     }
     else if (message.type === 'clear') clearDocument();
@@ -432,6 +481,7 @@ if (isHosted) {
       hostSelection = message.id;
       if (cell) select(message.id, { fromHost: true });   // else after loading
     } else if (message.type === 'setTheme') setTheme(message.theme);
+    else if (message.type === 'values') takeValues(message.changes);
   });
   post({ type: 'ready', url: location.href });
 } else {

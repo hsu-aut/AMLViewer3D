@@ -209,6 +209,16 @@ public sealed class ViewerView : IDisposable
         Post(new { type = MessageType.Select, id });
     }
 
+    /// <summary>
+    /// Values of the document changed: the page moves the joints that follow them and frames active
+    /// alarms. Not kept while the page is not ready: the next document it is sent holds them.
+    /// </summary>
+    internal void SendValues(IReadOnlyList<ValueChange> changes)
+    {
+        if (_disposed || !_ready || changes.Count == 0) return;
+        Post(new { type = MessageType.Values, changes = changes.Select(c => new { id = c.ElementId, path = c.AttributePath, value = c.Value }) });
+    }
+
     public void SetTheme(string theme)
     {
         if (_disposed) return;

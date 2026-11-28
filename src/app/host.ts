@@ -15,6 +15,11 @@
 //   { type: 'clear' }                            no document
 //   { type: 'select', id }                       the editor selected an element (null: nothing)
 //   { type: 'setTheme', theme: 'dark' | 'light' }
+//   { type: 'values', changes: [{ id, path, value }] }
+//                                                values of the document changed (the editor, or a
+//                                                plugin writing into it); joints and alarms follow
+
+import type { ValueChange } from '../scene/live';
 
 interface WebView {
   postMessage(message: unknown): void;
@@ -29,7 +34,8 @@ export type HostMessage =
   | { type: 'open'; aml: string; base: string; name: string; ticket?: number; drive?: string | null }
   | { type: 'clear' }
   | { type: 'select'; id: string | null }
-  | { type: 'setTheme'; theme: 'dark' | 'light' };
+  | { type: 'setTheme'; theme: 'dark' | 'light' }
+  | { type: 'values'; changes: ValueChange[] };
 
 export function post(message: Record<string, unknown>): void {
   webview?.postMessage(message);
