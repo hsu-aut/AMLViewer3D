@@ -23,6 +23,14 @@ export interface ColladaRef {
   refType: 'explicit' | 'implicit';
   /** For frame elements: a sid inside the referenced node (attachment point, frame of interest). */
   target: string | null;
+  /**
+   * The interface names a joint of the kinematics (Part 3 lets a COLLADAInterface point into the
+   * kinematics scene) and is linked to a SignalInterface: the joint follows that value. It draws nothing.
+   */
+  joint: boolean;
+  /** How a linked value becomes the joint value: joint = value * factor + offset (own attributes "Factor", "Offset"). */
+  factor: number;
+  offset: number;
 }
 
 export interface AmlAttribute {
@@ -59,11 +67,20 @@ export interface AmlLink {
   sideB: AmlInterfaceInfo | null;
 }
 
+/** A joint that follows a value: the COLLADAInterface naming the joint, its element, and the element whose Value it follows. */
+export interface AmlJointLink {
+  joint: ColladaRef;
+  owner: AmlElement;
+  value: AmlElement;
+}
+
 export interface AmlDocument {
   schemaVersion: string | null;
   hierarchies: { id: string | null; name: string | null; children: AmlElement[] }[];
   byId: Map<string, AmlElement>;
   links: AmlLink[];
+  /** InternalLinks between a COLLADAInterface and a SignalInterface: a joint following a value. */
+  jointLinks: AmlJointLink[];
 }
 
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
@@ -103,7 +120,15 @@ function readCollada(ei: Element): ColladaRef {
     fragment: hash < 0 ? null : uri.slice(hash + 1),
     refType,
     target: value(attribute(ei, 'target')),
+    joint: false,
+    factor: number(value(attribute(ei, 'Factor')), 1),
+    offset: number(value(attribute(ei, 'Offset')), 0),
   };
+}
+
+function number(text: string | null, otherwise: number): number {
+  const n = text == null || text === '' ? NaN : Number(text);
+  return Number.isFinite(n) ? n : otherwise;
 }
 
 function readAttributes(el: Element): AmlAttribute[] {
@@ -122,6 +147,7 @@ export function parseAml(text: string): AmlDocument {
 
   const byId = new Map<string, AmlElement>();
   const interfaces = new Map<string, AmlInterfaceInfo>();
+  const colladaOf = new Map<AmlInterfaceInfo, ColladaRef>();
   const rawLinks: { name: string | null; a: string | null; b: string | null }[] = [];
 
   function walk(ie: Element, parent: AmlElement | null): AmlElement {
@@ -145,8 +171,13 @@ export function parseAml(text: string): AmlDocument {
     for (const ei of kids(ie, 'ExternalInterface')) {
       const kind = lastSegment(ei.getAttribute('RefBaseClassPath'));
       const id = ei.getAttribute('ID') ?? '';
-      interfaces.set(id, { element: el, name: ei.getAttribute('Name') ?? '', kind });
-      if (kind === 'COLLADAInterface') el.collada.push(readCollada(ei));
+      const info = { element: el, name: ei.getAttribute('Name') ?? '', kind };
+      interfaces.set(id, info);
+      if (kind === 'COLLADAInterface') {
+        const ref = readCollada(ei);
+        el.collada.push(ref);
+        colladaOf.set(info, ref);
+      }
       else if (kind === 'AttachmentInterface') el.attachments.push({ id, name: ei.getAttribute('Name') ?? '' });
     }
     for (const il of kids(ie, 'InternalLink')) {
@@ -178,5 +209,16 @@ export function parseAml(text: string): AmlDocument {
   }
 
   const links = rawLinks.map(l => ({ ...l, sideA: resolvePartner(l.a), sideB: resolvePartner(l.b) }));
-  return { schemaVersion: root.getAttribute('SchemaVersion'), hierarchies, byId, links };
+  // A joint following a value: whichever side the COLLADAInterface is on.
+  const jointLinks: AmlJointLink[] = [];
+  for (const l of links) {
+    for (const [j, s] of [[l.sideA, l.sideB], [l.sideB, l.sideA]]) {
+      if (j?.kind !== 'COLLADAInterface' || s?.kind !== 'SignalInterface') continue;
+      const ref = colladaOf.get(j);
+      if (!ref) continue;
+      ref.joint = true;
+      jointLinks.push({ joint: ref, owner: j.element, value: s.element });
+    }
+  }
+  return { schemaVersion: root.getAttribute('SchemaVersion'), hierarchies, byId, links, jointLinks };
 }

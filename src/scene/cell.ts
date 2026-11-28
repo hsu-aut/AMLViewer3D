@@ -102,7 +102,7 @@ export async function buildCell(aml: AmlDocument, amlUrl: string, store: Collada
     all.push(entry);
 
     const jobs: Promise<void>[] = [];
-    const explicit = el.collada.find(c => c.refType === 'explicit');
+    const explicit = el.collada.find(c => c.refType === 'explicit' && !c.joint);
     if (explicit) jobs.push((async () => {
       try {
         const doc = await store.load(fileUrl(explicit.file, amlUrl, options.drive));
@@ -133,7 +133,7 @@ export async function buildCell(aml: AmlDocument, amlUrl: string, store: Collada
 
   // Implicit references: find the node inside the nearest ancestor's geometry.
   for (const entry of all) {
-    const ref = entry.el.collada.find(c => c.refType === 'implicit' && c.fragment && !c.target);
+    const ref = entry.el.collada.find(c => c.refType === 'implicit' && c.fragment && !c.target && !c.joint);
     if (!ref) continue;
     const key = nodeKey(ref.file, ref.fragment!);
     let found: THREE.Object3D | null = null;
@@ -146,7 +146,7 @@ export async function buildCell(aml: AmlDocument, amlUrl: string, store: Collada
   // relative to the referenced node) inside the nearest ancestor's geometry, or the
   // element's own Frame when it has no COLLADA reference.
   function attachmentPoint(el: AmlElement): THREE.Object3D | null {
-    const ref = el.collada.find(c => c.refType === 'implicit' && c.target);
+    const ref = el.collada.find(c => c.refType === 'implicit' && c.target && !c.joint);
     if (!ref) return elements.get(el.id)?.group ?? null;
     const key = nodeKey(ref.file, 'sid:' + ref.target!.replace(/^\.\//, ''));
     for (let p = el.parent; p; p = p.parent) {
