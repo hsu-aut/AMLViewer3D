@@ -20,9 +20,13 @@ follows a signal; this combines the two:
 - an `InternalLink` joins the two, in either direction;
 - the joint takes the value of that element's `Value` attribute as
   `joint = value × Factor + Offset`, where `Factor` and `Offset` are attributes of the
-  `COLLADAInterface` (1 and 0 when absent). These two attributes are this viewer's own.
+  `COLLADAInterface` (1 and 0 when absent). These two attributes are this viewer's own. The
+  joint value is in degrees for a revolute joint and in the unit of the COLLADA file for a
+  prismatic one (the slider shows millimetres), so `Factor` is too.
 
-A `COLLADAInterface` linked to a `SignalInterface` names a joint and draws nothing.
+A `COLLADAInterface` with a fragment that is linked to a `SignalInterface` names a joint and
+draws nothing; one without a fragment stays the element's geometry. Two links to one joint: the
+first counts, and the status line names the problem.
 
 ```xml
 <InternalElement Name="ST20" ID="st20">
@@ -31,7 +35,7 @@ A `COLLADAInterface` linked to a `SignalInterface` names a joint and draws nothi
   </ExternalInterface>
   <ExternalInterface Name="AxisX" ID="st20-axisx" RefBaseClassPath="…/COLLADAInterface">
     <Attribute Name="refURI"><Value>geometry/ST20.dae#AxisX</Value></Attribute>
-    <Attribute Name="Factor"><Value>2.48</Value></Attribute>      <!-- 0..100 % to 0..248 mm -->
+    <Attribute Name="Factor"><Value>2.48</Value></Attribute>      <!-- 0..100 % to 0..248 (the file is in mm) -->
   </ExternalInterface>
   <InternalElement Name="Position" ID="st20-pos">
     <Attribute Name="Value" AttributeDataType="xs:double"><Value>0</Value></Attribute>
@@ -41,9 +45,11 @@ A `COLLADAInterface` linked to a `SignalInterface` names a joint and draws nothi
 </InternalElement>
 ```
 
-**By its name.** A joint without a link follows an element below the mechanism's element that is
-named as the joint (or its sid) and has a `Value`, taken as it is: degrees for a revolute joint,
-the unit of the COLLADA file for a prismatic one.
+**By its name.** A joint without a link follows the nearest element below the mechanism's element
+that is named as the joint (or its sid) and has a `Value` attribute (empty is fine), taken as it
+is: degrees for a revolute joint, the unit of the COLLADA file for a prismatic one. Elements inside
+another mechanism do not count. Two equally near: the joint follows none, and the status line says
+so.
 
 For both: `true` and `false` are 1 and 0, so a cylinder's "extended" moves it by `Factor`. A value
 past the joint's limits is held at the limit. A value that is no number leaves the joint where it
@@ -56,14 +62,23 @@ Alarms are the alarm elements of OPC 10000-9 as AMLOpcUa writes them ("Create al
 OPC 10000-83 Annex A): an element with the children `InputNode` (attribute `refNode`: the ID of
 the element whose `Value` it watches), `HighLimit`, `LowLimit` or `NormalValue` (or `NormalState`
 with `refNode`), `Severity` and `Message`. It is active when the watched value is above the high
-limit, below the low limit, or not the normal state. The element the alarm lies in gets a frame:
-red from severity 500, orange below. The status line names the alarm. An `InputNode` that names
-its element only by a NodeId (no `refNode`) is not followed.
+limit, below the low limit, or not the normal state; with both limits present, the high one
+counts, as in AMLOpcUa. Limits, severity and message are read at each new value, so a limit
+changed in the editor counts at once. The element the alarm lies in gets a frame, or the nearest
+element above it that has geometry: red from severity 500, orange below. The status line names
+the alarm. An `InputNode` that names its element only by a NodeId (no `refNode`) is not followed,
+and the problems of the status line say so.
 
 ## How values reach the page
 
 `Bridge/ValueWatch.cs` listens to the XML of the document the editor handed over (CAEX 3.0 and
-2.15) and reports the attributes whose value changed, gathered per turn of the UI thread. The
-plugin sends them as `values` to the page (see "Message protocol" in [plan.md](plan.md)); the page
-(`src/scene/live.ts`) moves the joints and changes the frames. The page reads the document's
-values when it loads it, so joints show the value of the moment at once.
+2.15) and reports the attributes of InternalElements whose value was set, emptied or removed,
+gathered per turn of the UI thread. Attributes of interfaces and roles, and changes of a unit or
+data type, are not reported. The plugin sends the values as `values` to the page (see "Message
+protocol" in [plan.md](plan.md)), and only for the document the page shows or loads; the page
+(`src/scene/live.ts`) moves the joints and changes the frames, and keeps values that come while it
+loads (the newest per attribute). The page reads the document's values when it loads it, so joints
+show the value of the moment at once.
+
+Which values exist, which joint follows which, and which alarms there are, is read when the page
+loads the document. A value element, link or alarm added later counts after **Reload**.

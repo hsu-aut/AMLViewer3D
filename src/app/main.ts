@@ -12,7 +12,7 @@ import { ColladaStore, decodeName } from '../collada/store';
 import { WorkerPool } from '../collada/pool';
 import { buildCell, elementOf, type Cell, type CellElement, type CellJoint, type Mechanism } from '../scene/cell';
 import { isHosted, onHostMessage, post } from './host';
-import { Live, type ValueChange } from '../scene/live';
+import { Live, PendingValues, type ValueChange } from '../scene/live';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -87,7 +87,7 @@ let selected: string | null = null;
 let helper: THREE.BoxHelper | null = null;
 /** Joints following values and alarm frames of the document shown; values that came while it loaded. */
 let live: Live | null = null;
-let pendingValues: ValueChange[] = [];
+const pendingValues = new PendingValues();
 /** The sliders shown, to follow their joints when values move them. */
 const shownSliders = new Map<CellJoint, () => void>();
 /** Inside the editor: the element the editor has selected, shown again after every load. */
@@ -219,7 +219,7 @@ function jointPanel(mech: Mechanism) {
   }
   const reset = document.createElement('button');
   reset.textContent = 'Back to stored pose';
-  reset.addEventListener('click', () => { cell!.resetJoints(mech); helper?.update(); redraw(); if (selected) showDetails(cell!.elements.get(selected)!); });
+  reset.addEventListener('click', () => { cell!.resetJoints(mech); helper?.update(); live?.updateFrames(); redraw(); if (selected) showDetails(cell!.elements.get(selected)!); });
   box.appendChild(reset);
   return box;
 }
@@ -260,6 +260,7 @@ function slider(j: CellJoint) {
     cell!.setJoint(j, +input.value / scale);
     v.textContent = fmt(+input.value);
     helper?.update();
+    live?.updateFrames();
     redraw();
   });
   return div;
@@ -330,7 +331,9 @@ function disposeCell() {
   materials.forEach(m => m.dispose());
   textures.forEach(t => t.dispose());
   cell = null;
+  live?.dispose();
   live = null;
+  (window as unknown as { live: Live | null }).live = null;
   shownSliders.clear();
   (window as unknown as { cell: Cell | null }).cell = null;
   $('tree').innerHTML = '';
@@ -365,6 +368,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
   const ticket = ++opening;
   stopLoading();
   disposeCell();
+  pendingValues.loading = true;
   showWaiting('Reading the document…');
   const t0 = performance.now();
   const pool = typeof Worker !== 'undefined' ? new WorkerPool() : undefined;
@@ -385,8 +389,10 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
     (window as unknown as { cell: Cell }).cell = cell;   // for the console and browser tests
     scene.add(cell.world);
     live = new Live(cell);
-    if (pendingValues.length) live.apply(pendingValues);
-    pendingValues = [];
+    (window as unknown as { live: Live }).live = live;   // for the console and the probe
+    pendingValues.loading = false;
+    const meanwhile = pendingValues.take();
+    if (meanwhile.length) live.apply(meanwhile);
     focus(cell.world, 0.9);
     buildTree(aml);
     buildMechanismList();
@@ -422,6 +428,8 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
   } catch (e) {
     if (ticket !== opening) return;
     console.error(e);
+    pendingValues.loading = false;                          // nothing will take them
+    pendingValues.take();
     $('loading-text').textContent = `Failed: ${(e as Error).message}`;
     post({ type: 'error', message: `Could not show the document: ${(e as Error).message}` });
   } finally {
@@ -434,7 +442,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
 /** Values of the document changed: joints that follow them move, alarm frames change. */
 function takeValues(changes: ValueChange[]) {
   if (!live) {
-    pendingValues.push(...changes);                         // the document is loading
+    pendingValues.add(changes);                             // kept only while a document loads
     return;
   }
   live.apply(changes);
@@ -460,6 +468,8 @@ function clearDocument() {
   ++opening;
   stopLoading();
   disposeCell();
+  pendingValues.loading = false;
+  pendingValues.take();
   hostSelection = null;
   $('file').textContent = '';
   showWaiting('Waiting for a document…');
@@ -473,7 +483,7 @@ if (isHosted) {
   onHostMessage(message => {
     if (message.type === 'open') {
       hostSelection = null;                                   // the host sends its selection after the document
-      pendingValues = [];                                     // the text holds the values as they are now
+      pendingValues.take();                                   // the text holds the values as they are now
       openDocument(message.aml, new URL(message.name, message.base).href, { hostTicket: message.ticket, drive: message.drive });
     }
     else if (message.type === 'clear') clearDocument();

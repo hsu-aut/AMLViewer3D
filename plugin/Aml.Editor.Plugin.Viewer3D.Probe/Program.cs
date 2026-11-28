@@ -220,7 +220,7 @@ internal static class Program
 
         // 7b. Live values: a value named like a joint, changed in the document (as the editor or
         //     AMLOpcUa change it), moves the joint, and its slider names the value.
-        var jointInfo = Unquote(await Eval(plugin, "(() => { const ok = j => j.min === null || j.max === null || j.min < j.max; " +
+        var jointInfo = Unquote(await Eval(plugin, "(() => { const free = j => !(window.live?.sources ?? []).some(s => s.joint === j); const ok = j => (j.min === null || j.max === null || j.min < j.max) && free(j); " +
             "const m = window.cell.mechanisms.find(m => m.joints.some(ok)); if (!m) return ''; const j = m.joints.find(ok); " +
             "return JSON.stringify([m.element.id, j.name, j.min, j.max]); })()"));
         if (jointInfo.Length > 0 && JsonSerializer.Deserialize<JsonElement[]>(jointInfo) is { } info

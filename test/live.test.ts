@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { parseAml } from '../src/aml/reader';
 import { buildCell, type Cell, type CellJoint } from '../src/scene/cell';
-import { Live } from '../src/scene/live';
+import { Live, PendingValues } from '../src/scene/live';
 import { fixtureUrl, newStore, readFixture } from './helpers';
 
 // Live values (2026-11-28): joints follow values of the document, by name or by an InternalLink
@@ -125,5 +125,114 @@ describe('alarms', () => {
 
     live.apply([{ id: 'speed', path: 'Value', value: '100' }]);
     expect(live.frames()).toHaveLength(0);
+  });
+});
+
+// Review 2026-11-28.
+describe('after the review', () => {
+  it('I1: a frame stays the same object while its alarm stays, and is disposed when it ends', async () => {
+    const cell = await cellWith(valueElement('Speed', 'speed', '1500') + alarm('SpeedHigh', 'speed', 'HighLimit', '1400', '700'));
+    const live = new Live(cell);
+    const frame = live.frames()[0];
+    const disposed = vi.spyOn(frame.geometry, 'dispose');
+
+    live.apply([{ id: 'speed', path: 'Value', value: '1600' }]);
+    expect(live.frames()[0]).toBe(frame);
+    live.apply([{ id: 'speed', path: 'Value', value: '100' }]);
+    expect(disposed).toHaveBeenCalled();
+    expect(frame.parent).toBeNull();
+  });
+
+  it('I4: the name rule takes the nearest value and none inside a nested mechanism', async () => {
+    const doc = new DOMParser().parseFromString(readFixture('cell.aml'), 'application/xml');
+    const byId = (id: string) => [...doc.getElementsByTagName('InternalElement')].find(e => e.getAttribute('ID') === id)!;
+    const flat = byId('flat-arm');
+    flat.insertBefore(byId('nested-arm'), byId('flat-link2'));   // the nested arm now lies inside the flat arm
+    const add = (parent: Element, xml: string) =>
+      parent.insertBefore(new DOMParser().parseFromString(`<r xmlns="http://www.dke.de/CAEX">${xml}</r>`, 'application/xml').documentElement.firstElementChild!, parent.querySelector('InternalElement'));
+    add(byId('nested-arm'), valueElement('j1', 'nested-j1', '10'));
+    add(byId('flat-link2'), valueElement('j2', 'deep-j2', '20'));
+    add(flat, valueElement('j2', 'near-j2', '30'));
+    const cell = await buildCell(parseAml(new XMLSerializer().serializeToString(doc)), fixtureUrl('cell.aml'), newStore());
+
+    const live = new Live(cell);
+    const of = (arm: string, j: string) => live.sources.find(s => s.joint.mechanism.element.name === arm && s.joint.name === j)?.elementId;
+    expect(of('FlatArm', 'j1')).toBeUndefined();
+    expect(of('NestedArm', 'j1')).toBe('nested-j1');
+    expect(of('FlatArm', 'j2')).toBe('near-j2');
+  });
+
+  it('I4: two values of the joint name equally near follow none and say so', async () => {
+    const cell = await cellWith(valueElement('j1', 'one', '10') + valueElement('j1', 'two', '20'));
+    const live = new Live(cell);
+
+    expect(live.sources).toEqual([]);
+    expect(live.problems.join()).toContain('j1');
+  });
+
+  it('I5: an alarm in an element without geometry frames the nearest element with geometry', async () => {
+    const cell = await cellWith(`<InternalElement Name="Signals" ID="signals">${valueElement('Speed', 'speed', '1500') + alarm('SpeedHigh', 'speed', 'HighLimit', '1400', '700')}</InternalElement>`);
+    const live = new Live(cell);
+
+    const frame = live.frames()[0];
+    expect(frame.userData.around).toBe('flat-arm');
+    expect(new THREE.Box3().setFromObject(frame).isEmpty()).toBe(false);
+  });
+
+  it('M1: a limit changed meanwhile counts', async () => {
+    const cell = await cellWith(valueElement('Speed', 'speed', '1300') + alarm('SpeedHigh', 'speed', 'HighLimit', '1400', '700'));
+    const live = new Live(cell);
+
+    live.apply([{ id: 'SpeedHigh-limit', path: 'Value', value: '1200' }]);
+    expect(live.active().map(a => a.name)).toEqual(['SpeedHigh']);
+  });
+
+  it('M5: a geometry interface without a joint stays geometry, even when linked to a signal', async () => {
+    const plain = await cellWith('');
+    const cell = await cellWith(`${valueElement('Feed', 'feed', '5', `<ExternalInterface Name="Signal" ID="feed-signal" RefBaseClassPath="${SIGNAL}" />`)}
+      <InternalLink Name="GeoFeed" RefPartnerSideA="flat-arm-geo" RefPartnerSideB="feed-signal" />`);
+
+    const count = (c: Cell) => { let n = 0; c.world.traverse(o => { if ((o as THREE.Mesh).isMesh) n++; }); return n; };
+    expect(count(cell)).toBe(count(plain));
+  });
+
+  it('M6: a value still empty at load is followed once it comes', async () => {
+    const cell = await cellWith('<InternalElement Name="j1" ID="arm-j1"><Attribute Name="Value" /></InternalElement>');
+    const live = new Live(cell);
+
+    live.apply([{ id: 'arm-j1', path: 'Value', value: '15' }]);
+    expect(joint(cell, 'j1').value).toBeCloseTo(15, 9);
+  });
+
+  it('M8: an alarm whose input is named by a NodeId only is named as not followed', async () => {
+    const cell = await cellWith(valueElement('Speed', 'speed', '1500')
+      + alarm('SpeedHigh', 'speed', 'HighLimit', '1400', '700').replace(/<Attribute Name="refNode">.*?<\/Attribute>/, '<Attribute Name="Value"><Value>ns=1;i=5</Value></Attribute>'));
+    const live = new Live(cell);
+
+    expect(live.problems.join()).toContain('SpeedHigh');
+  });
+
+  it('a state alarm follows the value its NormalState names', async () => {
+    const cell = await cellWith(valueElement('Door', 'door', 'true') + valueElement('DoorNormal', 'door-normal', 'false')
+      + alarm('DoorOpen', 'door', 'NormalValue', 'x', '800').replace(/<InternalElement Name="NormalValue" ID="DoorOpen-limit"><Attribute Name="Value"><Value>x<\/Value><\/Attribute><\/InternalElement>/,
+        '<InternalElement Name="NormalState" ID="DoorOpen-limit"><Attribute Name="refNode"><Value>door-normal</Value></Attribute></InternalElement>'));
+    const live = new Live(cell);
+
+    expect(live.active().map(a => a.name)).toEqual(['DoorOpen']);
+    live.apply([{ id: 'door-normal', path: 'Value', value: 'true' }]);
+    expect(live.active()).toEqual([]);
+  });
+});
+
+describe('values that come while no document is shown', () => {
+  it('are kept only while loading, once per attribute', () => {
+    const pending = new PendingValues();
+    pending.add([{ id: 'a', path: 'Value', value: '1' }]);
+    expect(pending.take()).toEqual([]);
+
+    pending.loading = true;
+    pending.add([{ id: 'a', path: 'Value', value: '1' }, { id: 'a', path: 'Value', value: '2' }, { id: 'b', path: 'Value', value: '3' }]);
+    expect(pending.take()).toEqual([{ id: 'a', path: 'Value', value: '2' }, { id: 'b', path: 'Value', value: '3' }]);
+    expect(pending.take()).toEqual([]);
   });
 });

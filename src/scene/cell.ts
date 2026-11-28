@@ -64,6 +64,8 @@ export interface Cell {
   attachments: Attachment[];
   problems: string[];
   setJoint(joint: CellJoint, value: number): void;
+  /** Several joints at once, posed once. */
+  setJoints(values: [CellJoint, number][]): void;
   resetJoints(mechanism?: Mechanism): void;
   attachmentPoint(el: AmlElement): THREE.Object3D | null;
 }
@@ -264,6 +266,10 @@ export async function buildCell(aml: AmlDocument, amlUrl: string, store: Collada
   return {
     aml, world, elements, mechanisms, attachments, problems, attachmentPoint,
     setJoint(joint, value) { joint.value = value; update(); },
+    setJoints(values) {
+      for (const [joint, value] of values) joint.value = value;
+      update();
+    },
     resetJoints(mechanism) {
       for (const m of mechanism ? [mechanism] : mechanisms) for (const j of m.joints) j.value = j.initial;
       update();

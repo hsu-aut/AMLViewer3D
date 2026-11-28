@@ -15,6 +15,9 @@ public partial class Viewer3DPlugin
     private CAEXDocument? _valuesOf;
     private bool _valuesSeen;
 
+    /// <summary>The document the page was last sent and is showing or loading; values of no other are sent.</summary>
+    private CAEXDocument? _shownDocument;
+
     /// <summary>Follows the values of <paramref name="document"/>; null stops.</summary>
     private void FollowValues(CAEXDocument? document)
     {
@@ -37,6 +40,7 @@ public partial class Viewer3DPlugin
             PluginLog.Info($"Values change in the open document ({changes.Count} at once, e.g. {first.AttributePath} of {first.ElementId} = {first.Value}); the view follows them.");
         }
         PluginLog.Debug($"{changes.Count} value(s) changed.");
-        _viewer.SendValues(changes);
+        // A document the page does not show (not saved yet, its file not found) gets no values.
+        if (ReferenceEquals(_shownDocument, _valuesOf)) _viewer.SendValues(changes);
     }
 }

@@ -170,6 +170,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
         try
         {
             _document = null;
+            _shownDocument = null;
             FollowValues(null);
             _edition = null;
             _editorSelection = null;
@@ -216,6 +217,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
             var reason = LineText(edition);
             PluginLog.Warn($"The open document is written for {edition.Describe()}; AML 3D Viewer works with AutomationML Edition 2 only and leaves it alone.");
             _document = null;                // no reference: every path that needs a document is off
+            _shownDocument = null;
             FollowValues(null);
             _editorSelection = null;
             _ticket++;                       // an older document finishing late is ignored
@@ -289,6 +291,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
             if (ticket != _ticket || !ReferenceEquals(document, _document)) return;
             if (location == null)
             {
+                _shownDocument = null;
                 _viewer.Clear();
                 ShowPlaceholder(problem ?? "The document's folder is unknown.");
                 SetStatus(problem ?? "");
@@ -304,6 +307,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
 
             if (_viewer.Open(aml, location, ticket))
             {
+                _shownDocument = document;
                 HidePlaceholder();
                 SetStatus($"Loading {location.FileName} …");
                 PluginLog.Info($"Showing {location.FileName} from {location.FullFolder} ({aml.Length / 1024} KB of AML).");

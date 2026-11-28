@@ -215,7 +215,8 @@ export function parseAml(text: string): AmlDocument {
     for (const [j, s] of [[l.sideA, l.sideB], [l.sideB, l.sideA]]) {
       if (j?.kind !== 'COLLADAInterface' || s?.kind !== 'SignalInterface') continue;
       const ref = colladaOf.get(j);
-      if (!ref) continue;
+      // Without a fragment the interface names a whole file: geometry, not a joint.
+      if (!ref?.fragment) continue;
       ref.joint = true;
       jointLinks.push({ joint: ref, owner: j.element, value: s.element });
     }

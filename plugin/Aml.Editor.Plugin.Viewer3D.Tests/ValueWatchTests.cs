@@ -85,6 +85,42 @@ public class ValueWatchTests
         Assert.Equal(new ValueChange(arm.ID, "Value", "45"), Assert.Single(seen));
     }
 
+    // Review 2026-11-28 (I3): an attribute of an interface is not the element's own.
+    [Fact]
+    public void An_attribute_of_an_interface_is_no_value_of_the_element()
+    {
+        var (doc, arm) = Plant();
+        var signal = arm.ExternalInterface.Append("Signal");
+        var value = signal.Attribute.Append("Value");
+        var later = new List<Action>();
+        var seen = new List<ValueChange>();
+        using var watch = new ValueWatch(doc, c => seen.AddRange(c), later.Add);
+
+        value.Value = "42";
+        foreach (var a in later.ToList()) a();
+
+        Assert.Empty(seen);
+    }
+
+    // Review 2026-11-28 (M2): a value removed is reported as none; a unit or data type is no value.
+    [Fact]
+    public void A_value_removed_is_reported_as_none_and_a_unit_is_no_value()
+    {
+        var (doc, arm) = Plant();
+        var later = new List<Action>();
+        var seen = new List<ValueChange>();
+        using var watch = new ValueWatch(doc, c => seen.AddRange(c), later.Add);
+
+        arm.Attribute["Value"]!.Unit = "rpm";
+        arm.Attribute["Value"]!.AttributeDataType = "xs:double";
+        foreach (var a in later.ToList()) a();
+        Assert.Empty(seen);
+
+        arm.Attribute["Value"]!.Value = null;
+        foreach (var a in later.ToList()) a();
+        Assert.Equal(new ValueChange(arm.ID, "Value", null), Assert.Single(seen));
+    }
+
     [Fact]
     public void After_disposing_nothing_is_reported()
     {
