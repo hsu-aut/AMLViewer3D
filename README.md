@@ -10,7 +10,7 @@ robot flange, a robot on the carriage of a linear axis.
 It grew out of a spike with the AutomationML e.V. example "Robot cell" (406
 COLLADA files, 7.6 million triangles, 28 mechanisms, 981 joints), which it opens
 in about 5 s. It also runs inside the AutomationML Editor as a plugin, tested in
-the editor 6.4.3.5.
+the editors 6.4.3.5 and 6.4.3.8.
 
 ## Installing the plugin
 

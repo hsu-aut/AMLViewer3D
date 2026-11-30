@@ -353,8 +353,8 @@ Read this before continuing here: work driven from another repository changed th
 1. **Decided (2026-12-01):** a selection in the document's own libraries (RoleClassLib and
    so on) clears the 3D selection, as the editor's attribute panel then shows no element
    either. It stays so.
-2. **First release (0.2.0):** see "Releasing". The plugin is tested in editor 6.4.3.5; the
-   same round in 6.4.3.8 (on .NET 10, Aml.Engine 4.5.3) comes before the tag.
+2. **First release (0.2.0):** see "Releasing". Tested in editor 6.4.3.5 (0.1.0) and 6.4.3.8
+   (0.2.0, see "The test in editor 6.4.3.8"); what is left is push, CI and the tag.
    `CAEX_ClassModel_V.3.0.xsd` lies untracked in `test/fixtures`; it is not ours and stays
    out of the repository until it is clear whether it belongs there.
 3. **More test files:** the robot cell is still the only public AML file with COLLADA;
@@ -388,6 +388,30 @@ Installed through the PlugIn Manager from `plugin/build/Aml.Editor.Plugin.Viewer
 | editor error log | no entry from this plugin |
 | layout in the narrow panel, status line, tab headers | failed, fixed in `d5d5ab4` and checked again in the editor |
 | log of a second editor process | could not write the shared file; now writes its own |
+
+### The test in editor 6.4.3.8 (2026-12-01)
+
+Version 0.2.0 (local `main` 653adb5, Release build) in editor 6.4.3.8 (.NET 10, Aml.Engine
+4.5.3), screen scaled by 200 %. Driven by scripts in `AML/_werkbank-viewer3d/editor-0.2.0`
+(not in the repository); the editor's settings were saved before and put back after.
+
+| Check | Result |
+|---|---|
+| update 0.1.0 to 0.2.0 through the PlugIn Manager (source on the Release folder) | passed; offered under "updates" only after the source's "Update" in the PlugIn Sources dialog; "Restart required" box |
+| after the restart: 0.2.0 starts by itself, page ready | passed |
+| robot cell .aml through File > Open | 406 files, 7,576,407 triangles, no problems, 10.4 s (first open), 5.3 s on Reload |
+| edition line | "AutomationML Edition 1 (CAEX 2.15)" for the robot cell, "AutomationML Edition 2 (AutomationML 2.1)" for the MPS 500 demo |
+| click in 3D selects in the editor's tree | passed (the tree opens down to the robot) |
+| selection in the editor's tree marks the part in 3D | passed (`SelectionItem` plus focus plus a Shift key, see the editor-test README) |
+| Reload keeps the selection | passed |
+| theme Metro Dark and back to Office 2013 while running | passed |
+| robot cell .amlx through Open AML Container | passed, 5.2 s |
+| File > Close empties the page, hides the edition line | passed |
+| live values: MPS 500 demo with AMLOpcUa 0.4.2's practice plant | 5 joints follow, "Drill spindle too fast" frames ST30 red |
+| plugin log, editor error log | no error from this plugin |
+
+Seen, not fixed: in the panel's default width the status line cuts off its live part
+("Live: 5 join…"); the "Reload" button shows no border in the dark theme.
 
 ### Releasing
 

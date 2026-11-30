@@ -50,5 +50,18 @@ first test in the real editor on 2026-09-26 (results in `docs/plan.md`).
 - **The file dialog.** Its file name box is not reachable through UI Automation here, so
   `open-file.ps1` sets it with `WM_SETTEXT` and confirms with `WM_COMMAND`. That needs no focus.
 
+## Found in editor 6.4.3.8 (2026-12-01)
+
+- A newer version from a local source shows under "updates" only after the source is
+  selected in the PlugIn Sources dialog (the button next to the source list) and its
+  "Update" pressed, then OK.
+- After an update the editor shows "Restart required" as a system message box (owned by
+  `csrss`, not by the editor). Its button has the control ID 2: `BM_CLICK` on
+  `GetDlgItem(box, 2)` closes it; `WM_COMMAND IDOK` does not.
+- A selection in a tree without a mouse: `SelectionItemPattern.Select`, `SetFocus` on the
+  item, then one Shift key press while the editor is in front (the tree takes a selection
+  on key up or mouse up). Check the foreground window before the key.
+- Clicks in the 3D page without the mouse: Playwright's `page.mouse` over the debug port.
+
 Do not start the probe while this editor runs: both use the plugin's WebView2 profile, and
 WebView2 refuses to share it between processes started with different browser arguments.
