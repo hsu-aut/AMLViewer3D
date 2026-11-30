@@ -6,11 +6,14 @@ AutomationML Editor. This file records where the work stands, why it is built
 the way it is, and what comes next, so that work can continue from here
 without the history.
 
-State on 2026-11-18: stages 1 to 3 are done, reviewed and tested in the real editor
+State on 2026-12-01: stages 1 to 3 are done, reviewed and tested in the real editor
 (6.4.3.5, driven by the scripts in `plugin/editor-test`, see "The test in the real
 editor"). The name is settled: AML 3D Viewer, repository `hsu-aut/AMLViewer3D`, package
-`Aml.Editor.Plugin.Viewer3D`, shown in the editor as "AML3DViewer". Version 0.1.0 is
-prepared for its first release (see "Releasing"); nothing is pushed yet.
+`Aml.Editor.Plugin.Viewer3D`, shown in the editor as "AML3DViewer". `main` on GitHub
+holds 0.1.0 (8871e1d), never tagged. Locally `main` also holds the edition check and the
+live values (both from other work, see "Changes from other work") and is raised to 0.2.0,
+which becomes the first release (see "Releasing"); 0.2.0 also avoids the PlugIn Manager
+seeing no update over the 0.1.0 test copies installed by hand.
 
 | Stage | Content | Status | Commits |
 |---|---|---|---|
@@ -347,14 +350,13 @@ Read this before continuing here: work driven from another repository changed th
 
 ## Next
 
-1. **Open question (visible behaviour):** a selection in the document's own libraries
-   (RoleClassLib and so on) clears the 3D selection, as the editor's attribute panel then
-   shows no element either. Keeping the last element marked instead would be a small change.
-2. **First release:** see "Releasing". The CI file is untested until the first push.
+1. **Decided (2026-12-01):** a selection in the document's own libraries (RoleClassLib and
+   so on) clears the 3D selection, as the editor's attribute panel then shows no element
+   either. It stays so.
+2. **First release (0.2.0):** see "Releasing". The plugin is tested in editor 6.4.3.5; the
+   same round in 6.4.3.8 (on .NET 10, Aml.Engine 4.5.3) comes before the tag.
    `CAEX_ClassModel_V.3.0.xsd` lies untracked in `test/fixtures`; it is not ours and stays
    out of the repository until it is clear whether it belongs there.
-   The plugin is tested in editor 6.4.3.5 only; 6.4.3.8 (on .NET 10, Aml.Engine 4.5.3) is
-   out and wants the same round in the real editor.
 3. **More test files:** the robot cell is still the only public AML file with COLLADA;
    the robots above are COLLADA without AML. Whole cells from other tools (Process Simulate,
    NX MCD, FASTSUITE) could come through the AutomationML e.V. or a licence at the chair.
@@ -393,8 +395,9 @@ Installed through the PlugIn Manager from `plugin/build/Aml.Editor.Plugin.Viewer
 tag it also publishes a GitHub release with the package, and, once the repository variable
 `NUGET_USER` is set, pushes the package to nuget.org, where the editor's PublicSource finds
 it (trusted publishing, as AMLOpcUa does; the policy on nuget.org names this repository,
-the workflow file `ci.yml` and the environment `nuget.org`). nuget.org comes later (decided
-2026-11-18); until then the README installs from the release. When it comes, the README's
+the workflow file `ci.yml` and the environment `nuget.org`). nuget.org comes only when the
+plugin is really stable (decided 2026-11-18, confirmed 2026-12-01); until then the README
+installs from the release. When it comes, the README's
 steps change to PublicSource, as in `plugin/Aml.Editor.Plugin.Viewer3D/README.md`.
 
 1. Raise `Version` in `Aml.Editor.Plugin.Viewer3D.csproj` and `Metadata.xml` (a test

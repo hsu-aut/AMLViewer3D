@@ -5,6 +5,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.0]
+
+The first version released as a package; 0.1.0 was never published.
+
 ### Added
 
 - Live values: the view follows the values of the open document as they change, in the
