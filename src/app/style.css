@@ -54,8 +54,13 @@ main { position: relative; overflow: hidden; }
 button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; }
 button:hover { background: var(--hover); }
 details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
-/* One line, cut off when narrow; a second line would push the page beyond the window. */
+/* One line, cut off when narrow; a second line would push the page beyond the window.
+   The counts give way first; the live part (#live-status) only when nothing else is left. */
 footer { grid-column: 1 / 4; padding: 0 14px; line-height: 27px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+footer:has(.counts) { display: flex; }
+footer .counts { min-width: 0; flex: 0 1000 auto; overflow: hidden; text-overflow: ellipsis; }
+footer #live-status { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+footer #live-status:empty { display: none; }
 #mechs .row { padding-left: 12px; }
 
 /* Every part has a fixed cell, so hiding one does not shift the others. */

@@ -246,6 +246,24 @@ internal static class Program
                 $"[...document.querySelectorAll('.joint .source')].some(s => s.textContent.includes({name})) ? 'yes' : 'no'")) == "yes", TimeSpan.FromSeconds(5));
             Check(tagged, "its slider names the value it follows");
             Check(Unquote(await Eval(plugin, "document.getElementById('live-status')?.textContent ?? ''")).Contains("follow"), "the status line says that joints follow values");
+            // The editor's panel is narrow (about 885 DIP by default, less when the user drags
+            // it): the live part is the part that changes, so it stays whole; the counts give way.
+            var window = Window.GetWindow(plugin);
+            var width = window.Width;
+            foreach (var narrow in new[] { 900.0, 700.0 })
+            {
+                window.Width = narrow;
+                await Task.Delay(800);
+                var whole = Unquote(await Eval(plugin, "(() => { const f = document.querySelector('footer').getBoundingClientRect(); " +
+                    "const l = document.getElementById('live-status'); const r = l.getBoundingClientRect(); " +
+                    // The text's own width, not scrollWidth: that is rounded, and a text a fraction of a
+                    // pixel too wide for its box already ends in "…" (seen in the editor).
+                    "const t = document.createRange(); t.selectNodeContents(l); const w = t.getBoundingClientRect().width; " +
+                    "return r.width > 0 && r.right <= f.right + 0.5 && w <= r.width + 0.01 ? 'yes' : 'no'; })()"));
+                Check(whole == "yes", $"in a window {narrow} DIP wide the live part of the status line is shown whole");
+            }
+            window.Width = width;
+            await Task.Delay(500);
             await Capture(plugin, Path.Combine(output, "4b-live.png"));
             value.Node.Remove();
             loads = 0;

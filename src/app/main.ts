@@ -403,14 +403,15 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
     });
     const issues = [...new Set([...store.stats.missing, ...cell.problems, ...live.problems])];
     const seconds = (performance.now() - t0) / 1000;
-    $('status').innerHTML = [
+    // Two parts: the counts give way in a narrow panel, the live part (it changes) stays whole.
+    $('status').innerHTML = '<span class="counts">' + [
       `${aml.byId.size} elements`,
       `${store.stats.files} COLLADA files, ${(store.stats.bytes / 1e6).toFixed(0)} MB${pool ? `, ${pool.size} workers` : ''}`,
       `${Math.round(tris).toLocaleString()} triangles`,
       `${cell.mechanisms.length} mechanisms, ${cell.attachments.length} attached parts`,
       `ready in ${seconds.toFixed(1)} s`,
       issues.length ? `<span style="color:var(--warn)" title="${esc(issues.slice(0, 30).join('\n'))}">${issues.length} problems</span>` : 'no problems',
-    ].join(' · ') + '<span id="live-status"></span>';
+    ].join(' · ') + '</span><span id="live-status"></span>';
     showLiveStatus();
     $('loading').style.display = 'none';
     redraw();

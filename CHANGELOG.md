@@ -24,6 +24,12 @@ The first version released as a package; 0.1.0 was never published.
   no reference to it, the 3D view is emptied and the line says why. Edition 1
   (CAEX 2.15) is worked with as before.
 
+### Changed
+
+- Plugin: Reload is a plain button; in the editor's dark themes the toolbar style drew it
+  without a border. In a narrow panel the status line now cuts the counts and keeps its
+  live part whole.
+
 ## [0.1.0]
 
 First version: a page for the browser and a plugin for the AutomationML Editor 6.4.

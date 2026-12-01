@@ -18,14 +18,13 @@
                                Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
                 </Border>
                 <!-- Everything lives here, nothing on the editor's toolbar: the editor shows
-                     the commands of one plugin at a time there. The status sits next to the
-                     toolbar, not in it: in a narrow panel a toolbar moves what does not fit into
-                     its overflow menu, where nobody sees it. -->
-                <DockPanel DockPanel.Dock="Top">
-                    <ToolBar DockPanel.Dock="Left">
-                        <Button Content="Reload" Click="ReloadButton_Click" ToolBar.OverflowMode="Never"
-                                ToolTip="Show the document again as the editor holds it now, with changes not yet saved."/>
-                    </ToolBar>
+                     the commands of one plugin at a time there. A plain button, not one in a
+                     ToolBar: the editor's dark themes draw toolbar buttons without a border, so
+                     Reload looked like a label (seen in 6.4.3.8). The status sits next to it. -->
+                <DockPanel DockPanel.Dock="Top" Margin="4,3">
+                    <Button x:Name="ReloadButton" DockPanel.Dock="Left" Content="Reload" Padding="10,2"
+                            Click="ReloadButton_Click"
+                            ToolTip="Show the document again as the editor holds it now, with changes not yet saved."/>
                     <TextBlock x:Name="StatusLabel" VerticalAlignment="Center" Margin="8,0" Opacity="0.75" FontStyle="Italic"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>

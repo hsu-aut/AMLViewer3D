@@ -355,8 +355,8 @@ Read this before continuing here: work driven from another repository changed th
    either. It stays so.
 2. **First release (0.2.0):** see "Releasing". Tested in editor 6.4.3.5 (0.1.0) and 6.4.3.8
    (0.2.0, see "The test in editor 6.4.3.8"); what is left is push, CI and the tag.
-   `CAEX_ClassModel_V.3.0.xsd` lies untracked in `test/fixtures`; it is not ours and stays
-   out of the repository until it is clear whether it belongs there.
+   `CAEX_ClassModel_V.3.0.xsd` in `test/fixtures` is written by Aml.Engine whenever it
+   loads a CAEX 3.0 file (the probe on `cell.aml`); it is ignored in `.gitignore`.
 3. **More test files:** the robot cell is still the only public AML file with COLLADA;
    the robots above are COLLADA without AML. Whole cells from other tools (Process Simulate,
    NX MCD, FASTSUITE) could come through the AutomationML e.V. or a licence at the chair.
@@ -410,8 +410,10 @@ Version 0.2.0 (local `main` 653adb5, Release build) in editor 6.4.3.8 (.NET 10, 
 | live values: MPS 500 demo with AMLOpcUa 0.4.2's practice plant | 5 joints follow, "Drill spindle too fast" frames ST30 red |
 | plugin log, editor error log | no error from this plugin |
 
-Seen, not fixed: in the panel's default width the status line cuts off its live part
-("Live: 5 join…"); the "Reload" button shows no border in the dark theme.
+Seen and fixed the same day: in the panel's default width the status line cut off its live
+part ("Live: 5 join…"; the probe now checks it at 700 and 900 DIP, measuring the text, as
+`scrollWidth` hides a text a fraction of a pixel too wide); the "Reload" button showed no
+border in the dark theme (now a plain button, checked in Metro Dark).
 
 ### Releasing
 
