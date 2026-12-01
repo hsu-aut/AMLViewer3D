@@ -5,6 +5,14 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.1]
+
+### Added
+
+- Plugin: if WebView2 does not start, or its browser process ends, the panel says so and
+  offers **Try again**, which starts a new WebView2 and shows the open document again.
+  Before, the panel stayed empty until the view was reopened.
+
 ## [0.2.0]
 
 The first version released as a package; 0.1.0 was never published.

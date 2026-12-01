@@ -10,7 +10,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
 
     <!-- Keep in step with Metadata.xml; the plugin tests check that they agree. -->
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Title>AML 3D Viewer</Title>
     <Description>AutomationML Editor plugin that shows the open document with its COLLADA geometry and kinematics in 3D (IEC 62714-3). Selection follows the editor's tree and back; machine joints can be moved.</Description>
     <PackageTags>AMLEditor; AMLEditorPlugin.Net; AutomationML; COLLADA; 3D; kinematics</PackageTags>

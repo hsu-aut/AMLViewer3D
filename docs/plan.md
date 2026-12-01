@@ -363,9 +363,16 @@ Read this before continuing here: work driven from another repository changed th
    the robots above are COLLADA without AML. Whole cells from other tools (Process Simulate,
    NX MCD, FASTSUITE) could come through the AutomationML e.V. or a licence at the chair.
 4. **Stage 4:** the page as a view in AmlWeb, reading AML with AmlEngine.js instead of
-   `reader.ts`; the six gaps above offered to three.js.
-5. **Known limits:**
-   - If WebView2 fails to start, the plugin cannot recover without reopening the view.
+   `reader.ts`.
+5. **The gaps offered to three.js (from 2026-12-01):** on three.js `dev` (r188) two of the
+   six are closed already (`<polygons>` with one `<p>` per polygon, PR 35360; `instance_joint`,
+   PR 33293). Prepared locally, not submitted (the user looks at each first): skipping
+   joints that are not in the kinematics model instead of throwing (the KUKA files of
+   collada_robots do not load at all on `dev`), then `<tristrips>` and `<trifans>` (kr150:
+   1,852 of 17,036 triangles without them). Each checked against all files in
+   `examples/models/collada` and all collada_robots files (triangle counts unchanged
+   elsewhere). One at a time; the rest after these are taken.
+6. **Known limits:**
    - The robot cell's limits listed above.
    - Joints with more than one axis, and targets that name a node without the joint's
      transform (kuka-kr360).
