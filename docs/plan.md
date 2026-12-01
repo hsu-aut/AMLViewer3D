@@ -342,10 +342,12 @@ Read this before continuing here: work driven from another repository changed th
   like a joint and has a `Value` attribute now sets that joint when the document loads.
 - **Open:** creating a joint link by hand from the slider (the viewer would write into the
   document for the first time); alarms that only the server knows (would need a channel to
-  AMLOpcUa); deferred review minors in the AMLOpcUa workbench ledger
-  `AML/_werkbank-amlopcua/live-3d/ledger.md`.
-- **Demo:** `data/mps500/MPS500_live_demo.aml` (local only, built by
-  `AML/_werkbank-amlopcua/live-3d/make_demo.py`): open it, start AMLOpcUa's practice plant,
+  AMLOpcUa); deferred review minors: a joint interface on another element than the
+  mechanism's is not matched; `Factor` and `Offset` have no attribute library of their own;
+  a linear joint follows its value in the unit of the COLLADA file, not in metres; a view
+  that is not shown keeps drawing.
+- **Demo:** `data/mps500/MPS500_live_demo.aml` (local only, built by a script outside the
+  repository): open it, start AMLOpcUa's practice plant,
   connect, switch live values on, show the AML3DViewer tab.
 
 ## Next
@@ -392,8 +394,8 @@ Installed through the PlugIn Manager from `plugin/build/Aml.Editor.Plugin.Viewer
 ### The test in editor 6.4.3.8 (2026-12-01)
 
 Version 0.2.0 (local `main` 653adb5, Release build) in editor 6.4.3.8 (.NET 10, Aml.Engine
-4.5.3), screen scaled by 200 %. Driven by scripts in `AML/_werkbank-viewer3d/editor-0.2.0`
-(not in the repository); the editor's settings were saved before and put back after.
+4.5.3), screen scaled by 200 %. Driven by scripts built on `plugin/editor-test` (kept outside the
+repository); the editor's settings were saved before and put back after.
 
 | Check | Result |
 |---|---|
