@@ -11,3 +11,6 @@ plugin/build/
 bin/
 obj/
 *.user
+
+# Aml.Engine writes the CAEX schema next to every CAEX 3.0 file it loads (the probe on test/fixtures/cell.aml)
+CAEX_ClassModel_V*.xsd
