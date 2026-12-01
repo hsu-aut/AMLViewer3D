@@ -31,7 +31,10 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
     private const int MaxLogLines = 500;
     private const string NoDocument = "Open an AML document. Its COLLADA geometry is shown here in 3D.";
 
-    private readonly ViewerView _viewer;
+    // Replaced, with its WebView2, when the view broke and is started again (RestartViewer).
+    private ViewerView _viewer;
+    // Why the view cannot work now; null while it can.
+    private string? _broken;
     private readonly Queue<string> _logLines = new();
     // The document the plugin works with; null without one and for a document of another
     // edition (only AttachDocument sets it).
@@ -48,6 +51,9 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
     internal string? FilePathOverride { get; set; }
 
     internal ViewerView Viewer => _viewer;
+
+    /// <summary>For the probe: why the 3D view cannot work now, null while it can.</summary>
+    internal string? Broken => _broken;
 
     /// <summary>For tests: the document the plugin works with, null for none or one of another edition.</summary>
     internal CAEXDocument? Document => _document;
@@ -69,22 +75,13 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
 
         // Created in the constructor, not in Loaded: the editor may call DocumentLoaded
         // before the view is loaded.
-        _viewer = CreateViewer();
+        _viewer = CreateViewer(Browser);
         ShowPlaceholder(NoDocument);
 
         Loaded += async (_, _) =>
         {
-            try
-            {
-                FollowTheme();
-                await _viewer.InitAsync();
-                if (_document == null && EditorAccess.TryFindOpenDocument() is { } open) Attach(open);
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Error("Starting the viewer failed", ex);
-                SetStatus("Starting the viewer failed: " + ex.Message);
-            }
+            FollowTheme();
+            await StartViewer();
         };
 
         // The editor themes itself light or dark through MahApps (Aml.Skins); the contract's
@@ -110,10 +107,74 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
 
     // ── bridge ──────────────────────────────────────────────────────────────
 
-    private ViewerView CreateViewer()
+    private async Task StartViewer()
     {
-        var viewer = new ViewerView(Browser);
+        try
+        {
+            await _viewer.InitAsync();
+            if (_broken != null) return;
+            if (_document == null && EditorAccess.TryFindOpenDocument() is { } open) Attach(open);
+        }
+        catch (Exception ex)
+        {
+            PluginLog.Error("Starting the viewer failed", ex);
+            SetStatus("Starting the viewer failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The view broke (see ViewerView.Broken): say so in its place and offer to start it again,
+    /// instead of an empty panel that nothing but reopening the view would mend.
+    /// </summary>
+    private void OnViewerBroken(string reason)
+    {
+        _broken = reason;
+        PlaceholderText.Text = "The 3D view could not start or stopped.\n" + reason +
+            "\n\nIt runs in Microsoft Edge WebView2, which Windows 10 and 11 bring; the log tab has the details.";
+        Placeholder.Visibility = Visibility.Visible;
+        Browser.Visibility = Visibility.Hidden;
+        RetryButton.Visibility = Visibility.Visible;
+    }
+
+    private async void RetryButton_Click(object sender, RoutedEventArgs e) => await RestartViewer();
+
+    /// <summary>
+    /// A new WebView2 in place of the broken one: a WebView2 whose start failed, or whose
+    /// browser process ended, does not start again. Ready then sends the open document.
+    /// </summary>
+    internal async Task RestartViewer()
+    {
+        try
+        {
+            PluginLog.Info("Starting the 3D view again after: " + _broken);
+            var old = Browser;
+            var grid = (System.Windows.Controls.Grid)old.Parent;
+            var index = grid.Children.IndexOf(old);
+            _viewer.Dispose();
+            grid.Children.Remove(old);
+            old.Dispose();
+            Browser = new Microsoft.Web.WebView2.Wpf.WebView2 { Visibility = Visibility.Hidden };
+            grid.Children.Insert(index, Browser);
+            _broken = null;
+            RetryButton.Visibility = Visibility.Collapsed;
+            PlaceholderText.Text = "Starting the 3D view …";
+            SetStatus("Starting the viewer again …");
+            _viewer = CreateViewer(Browser);
+            await StartViewer();
+            if (_broken == null && _document == null) ShowPlaceholder(NoDocument);
+        }
+        catch (Exception ex)
+        {
+            PluginLog.Error("Starting the 3D view again failed", ex);
+            OnViewerBroken("Starting it again failed: " + ex.Message);
+        }
+    }
+
+    private ViewerView CreateViewer(Microsoft.Web.WebView2.Wpf.WebView2 control)
+    {
+        var viewer = new ViewerView(control);
         viewer.Info += PluginLog.Info;
+        viewer.Broken += OnViewerBroken;
         viewer.Error += message =>
         {
             PluginLog.Error(message);
@@ -324,6 +385,11 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
     {
         try
         {
+            if (_broken != null)
+            {
+                _ = RestartViewer();
+                return;
+            }
             if (!_viewer.IsReady)
             {
                 // After a failed navigation or a crash: start the page again; Ready sends the document.
@@ -353,6 +419,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
     /// </summary>
     private void ShowPlaceholder(string text)
     {
+        if (_broken != null) return;                                // the reason and "Try again" stay
         PlaceholderText.Text = text;
         Placeholder.Visibility = Visibility.Visible;
         Browser.Visibility = Visibility.Hidden;
@@ -360,6 +427,7 @@ public partial class Viewer3DPlugin : PluginViewBase, INotifyAMLDocumentLoad, IS
 
     private void HidePlaceholder()
     {
+        if (_broken != null) return;
         Placeholder.Visibility = Visibility.Collapsed;
         Browser.Visibility = Visibility.Visible;
     }

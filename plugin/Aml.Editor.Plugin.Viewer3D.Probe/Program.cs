@@ -19,6 +19,10 @@ internal static class Program
     private static readonly List<string> Report = new();
     private static int _failures;
 
+    /// <summary>Where WebView2 looks for its runtime; a folder that does not exist makes it fail to start.</summary>
+    private const string NoRuntime = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+    private static string? _runtimeBefore;
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -30,6 +34,10 @@ internal static class Program
         var file = Path.GetFullPath(args[0]);
         var output = Path.GetFullPath(args.Length > 1 ? args[1] : "probe-output");
         Directory.CreateDirectory(output);
+
+        // Step 0: the first start of WebView2 fails, as on a computer without its runtime.
+        _runtimeBefore = Environment.GetEnvironmentVariable(NoRuntime);
+        Environment.SetEnvironmentVariable(NoRuntime, Path.Combine(output, "no-webview2-runtime-here"));
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var plugin = new Viewer3DPlugin();
@@ -78,6 +86,15 @@ internal static class Program
 
     private static async Task Run(Viewer3DPlugin plugin, string file, string output)
     {
+        // 0. WebView2 cannot start (Main pointed it at a runtime folder that does not exist):
+        //    the panel says so and offers to try again; with the runtime back it starts.
+        var failed = await Until(() => plugin.Broken != null, TimeSpan.FromSeconds(30));
+        Check(failed && plugin.RetryButton.Visibility == Visibility.Visible && plugin.PlaceholderText.Text.Contains("could not start"),
+            "when WebView2 cannot start the panel says so and offers to try again");
+        CaptureWpf(plugin, Path.Combine(output, "0-no-webview2.png"));
+        Environment.SetEnvironmentVariable(NoRuntime, _runtimeBefore);
+        await plugin.RestartViewer();
+
         // 1. The page boots in the plugin's WebView2.
         var ready = await Until(() => plugin.Viewer?.IsReady == true, TimeSpan.FromSeconds(60));
         Check(ready, "the page announced itself (ready)");
@@ -277,6 +294,22 @@ internal static class Program
         await Task.Delay(1500);
         Check(Unquote(await Eval(plugin, "location.host")) == Aml.Editor.Plugin.Viewer3D.Bridge.ViewerView.ViewerHost && plugin.Viewer.IsReady,
             "a link out of the page is blocked and the viewer stays");
+
+        // 8b. The browser process ends (killed here; a crash or a driver update does the same):
+        //     the panel says so with "Try again", which brings the view back with the document.
+        var browserProcess = FindWebView(plugin)?.CoreWebView2?.BrowserProcessId;
+        if (browserProcess is uint pid)
+        {
+            System.Diagnostics.Process.GetProcessById((int)pid).Kill();
+            var broke = await Until(() => plugin.Broken != null, TimeSpan.FromSeconds(20));
+            Check(broke && plugin.RetryButton.Visibility == Visibility.Visible && plugin.Placeholder.Visibility == Visibility.Visible,
+                "when the browser process ends the panel says so and offers to try again");
+            CaptureWpf(plugin, Path.Combine(output, "4c-browser-ended.png"));
+            await plugin.RestartViewer();
+            var back = await Until(async () => plugin.Viewer.IsReady && await Eval(plugin, "window.cell ? 1 : 0") == "1", TimeSpan.FromMinutes(5));
+            Check(back && plugin.Broken == null && plugin.Browser.Visibility == Visibility.Visible, "\"Try again\" starts the view again and shows the document");
+        }
+        else Fail("the WebView2 browser process is not known");
 
         // 9. The editor closes the document: the page empties and the placeholder shows.
         plugin.DocumentUnLoaded();

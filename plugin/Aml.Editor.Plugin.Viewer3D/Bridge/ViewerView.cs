@@ -57,6 +57,12 @@ public sealed class ViewerView : IDisposable
 
     public event Action<string>? Error;
     public event Action<string>? Info;
+
+    /// <summary>
+    /// The view cannot work any more: WebView2 did not start, the viewer's files are missing,
+    /// or the browser process ended. Only a new WebView2 helps (the host makes one).
+    /// </summary>
+    public event Action<string>? Broken;
     public event Action<string, string>? PageLog;
 
     public bool IsReady => _ready;
@@ -90,7 +96,7 @@ public sealed class ViewerView : IDisposable
         }
         catch (Exception ex)
         {
-            RaiseError("The WebView2 runtime is missing or failed to start: " + ex.Message);
+            RaiseBroken("The WebView2 runtime is missing or failed to start: " + ex.Message);
             return;
         }
         if (_disposed) return;
@@ -98,7 +104,7 @@ public sealed class ViewerView : IDisposable
         var assets = AssetsPath;
         if (!File.Exists(Path.Combine(assets, "index.html")))
         {
-            RaiseError($"The viewer is missing in {assets}. Was 'npm run build' run before packing?");
+            RaiseBroken($"The viewer is missing in {assets}. Was 'npm run build' run before packing?");
             return;
         }
 
@@ -135,6 +141,12 @@ public sealed class ViewerView : IDisposable
         _onProcessFailed = (_, e) =>
         {
             _ready = false;
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                // The CoreWebView2 is dead with its browser process; a reload cannot help.
+                RaiseBroken("The WebView2 browser process ended.");
+                return;
+            }
             RaiseError($"The WebView2 process failed ({e.ProcessFailedKind}).");
             if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited
                 or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
@@ -300,6 +312,15 @@ public sealed class ViewerView : IDisposable
                 RaiseError($"Unknown message type from the page: '{message.Type}'.");
                 break;
         }
+    }
+
+    private void RaiseBroken(string message)
+    {
+        _ready = false;
+        RaiseError(message);
+        if (_disposed) return;
+        if (_view.Dispatcher.CheckAccess()) Broken?.Invoke(message);
+        else _view.Dispatcher.Invoke(() => Broken?.Invoke(message));
     }
 
     private void RaiseError(string message)

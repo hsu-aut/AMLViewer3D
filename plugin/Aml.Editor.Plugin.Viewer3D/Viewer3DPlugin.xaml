@@ -34,10 +34,15 @@
                 <Grid>
                     <wv2:WebView2 x:Name="Browser"/>
                     <Border x:Name="Placeholder" Background="{DynamicResource MahApps.Brushes.ThemeBackground}">
-                        <TextBlock x:Name="PlaceholderText" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.75"
-                                   Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"
-                                   TextWrapping="Wrap" MaxWidth="480" TextAlignment="Center"
-                                   Text="Open an AML document. Its COLLADA geometry is shown here in 3D."/>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480">
+                            <TextBlock x:Name="PlaceholderText" Opacity="0.75"
+                                       Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"
+                                       TextWrapping="Wrap" TextAlignment="Center"
+                                       Text="Open an AML document. Its COLLADA geometry is shown here in 3D."/>
+                            <!-- Shown when the 3D view could not start or its browser ended (RestartViewer). -->
+                            <Button x:Name="RetryButton" Content="Try again" Padding="12,3" Margin="0,12,0,0"
+                                    HorizontalAlignment="Center" Visibility="Collapsed" Click="RetryButton_Click"/>
+                        </StackPanel>
                     </Border>
                 </Grid>
             </DockPanel>
