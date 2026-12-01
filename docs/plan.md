@@ -419,6 +419,10 @@ repository); the editor's settings were saved before and put back after.
 | live values: MPS 500 demo with AMLOpcUa 0.4.2's practice plant | 5 joints follow, "Drill spindle too fast" frames ST30 red |
 | plugin log, editor error log | no error from this plugin |
 
+0.2.1 the same night, same editor: offered as an update by the PlugIn Manager and installed;
+the robot cell shown, the viewer's WebView2 browser process ended from outside: the panel
+showed the reason and "Try again", which brought the cell back (4.7 s).
+
 Seen and fixed the same day: in the panel's default width the status line cut off its live
 part ("Live: 5 join…"; the probe now checks it at 700 and 900 DIP, measuring the text, as
 `scrollWidth` hides a text a fraction of a pixel too wide); the "Reload" button showed no
