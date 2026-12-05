@@ -15,6 +15,7 @@ import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { NODE_TAG, PLACEHOLDER, type NodeRef } from './preprocess';
 import { loadFile, toThree, type Offload } from './offload';
 import { ArrayColladaParser, PrebuiltColladaComposer } from './parser';
+import { WorkerTextureLoader } from './textures';
 import { hasKinematics, readKinematics, type Kinematics } from './kinematics';
 
 export interface ColladaDoc {
@@ -141,7 +142,7 @@ export class ColladaStore {
       for (const [id, b] of Object.entries(built)) geometries[id].build = toThree(b);
     }
     t0 = performance.now();
-    const composer = new PrebuiltColladaComposer(library, collada, new THREE.TextureLoader().setPath(dirOf(url)), new TGALoader().setPath(dirOf(url)));
+    const composer = new PrebuiltColladaComposer(library, collada, new WorkerTextureLoader().setPath(dirOf(url)), new TGALoader().setPath(dirOf(url)));
     const root = composer.compose().scene;
     this.stats.parseMs += parseMs + performance.now() - t0;
     this.stats.preprocessMs += ms;

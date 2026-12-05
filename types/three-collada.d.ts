@@ -22,6 +22,9 @@ declare module 'three/addons/loaders/collada/ColladaParser.js' {
     parse(text: string): { library: ColladaLibrary; asset: { unit: number; upAxis: string }; collada: Element } | null;
     parseSource(xml: Element): ColladaSource;
     parseGeometryPrimitive(xml: Element): ColladaPrimitive;
+    parseImage(xml: Element): void;
+    parseEffectNewparam(xml: Element, data: { surfaces: Record<string, unknown>; samplers: Record<string, unknown> }): void;
+    library: ColladaLibrary;
   }
 }
 

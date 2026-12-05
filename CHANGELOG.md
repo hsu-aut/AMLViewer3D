@@ -5,6 +5,17 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Textures written as COLLADA 1.5 (`<instance_image>` in the sampler, `<ref>` in the
+  image's `<init_from>`). Before, such a file did not load at all.
+
+### Fixed
+
+- Plugin: texture images load. The page cannot fetch from the host that serves the
+  document's folder (only workers can), so the images now come through a worker; before,
+  textured parts were drawn black.
+
 ## [0.2.1]
 
 ### Added

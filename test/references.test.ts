@@ -129,6 +129,23 @@ describe('references between files', () => {
     expect((mesh.material as THREE.MeshLambertMaterial).map).toBeInstanceOf(THREE.Texture);
   });
 
+  it('loads a texture written as COLLADA 1.5 (instance_image in the sampler, ref in init_from)', async () => {
+    const texture = `
+      <library_images><image id="img"><init_from>
+        <ref>textures/wood.png</ref>
+      </init_from></image></library_images>
+      <library_effects><effect id="fx"><profile_COMMON><newparam sid="samp"><sampler2D><instance_image url="#img"/></sampler2D></newparam><technique sid="t"><lambert><diffuse><texture texture="samp" texcoord="UV"/></diffuse></lambert></technique></profile_COMMON></effect></library_effects>`;
+    const { store } = storeOf({ 'tex15.dae': dae('', `<node id="n">${shape}</node>`, CUBE.replace(/<library_effects>[\s\S]*?<\/library_effects>/, texture)) });
+    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+    try {
+      const doc = await soon(store.load(BASE + 'tex15.dae'));
+      expect((meshes(doc.root)[0].material as THREE.MeshLambertMaterial).map).toBeInstanceOf(THREE.Texture);
+      expect(load.mock.calls.map(c => c[0])).toEqual(['textures/wood.png']);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
   it('reads a file with a bare % in its name', async () => {
     const { store } = storeOf({ 'Col/100%.dae': dae('', `<node id="n">${shape}</node>`) });
     const cell = await soon(buildCell(parseAml(aml(ie('P', 'Col/100%.dae'))), BASE + 'cell.aml', store));
