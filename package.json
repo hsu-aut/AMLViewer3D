@@ -1,6 +1,6 @@
 {
   "name": "aml-viewer-3d",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "AutomationML documents with their COLLADA geometry and kinematics in the browser (IEC 62714-3).",
   "license": "MIT",
   "author": "Hamied Nabizada",

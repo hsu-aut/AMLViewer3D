@@ -376,6 +376,8 @@ Read this before continuing here: work driven from another repository changed th
    - The robot cell's limits listed above.
    - Joints with more than one axis, and targets that name a node without the joint's
      transform (kuka-kr360).
+   - In the plugin, `.tga` textures do not take the worker path of 0.2.2 (`src/collada/textures.ts`),
+     so they stay black there; the page in a browser loads them.
 
 ### The test in the real editor (2026-09-26)
 

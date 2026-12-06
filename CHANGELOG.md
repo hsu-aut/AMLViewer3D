@@ -5,6 +5,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.2]
+
 ### Added
 
 - Textures written as COLLADA 1.5 (`<instance_image>` in the sampler, `<ref>` in the
