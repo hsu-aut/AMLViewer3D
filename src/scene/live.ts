@@ -126,6 +126,10 @@ export class Live {
   private readonly shown = new Map<string, THREE.BoxHelper>();
   /** Joints on their way, by a Motion or gliding. */
   private readonly runs = new Map<CellJoint, Run>();
+  /** Motions announced to start while another still runs: they take over at their start. */
+  private readonly next = new Map<CellJoint, Omit<Run, 'from'>>();
+  /** The last text of each Motion element: the same text written again is no new motion. */
+  private readonly motionTexts = new Map<string, string>();
   /** Joints whose plain values are held until then (a motion runs or just ended). */
   private readonly holdUntil = new Map<CellJoint, number>();
   /** When each followed element's value last came, for Glide. */
@@ -180,6 +184,11 @@ export class Live {
    * True when a joint was placed, so the view must be drawn again.
    */
   tick(now = Date.now()): boolean {
+    for (const [joint, n] of this.next) {
+      if (now < n.start) continue;
+      this.runs.set(joint, { ...n, from: this.position(joint, n.start) });
+      this.next.delete(joint);
+    }
     const moves: [CellJoint, number][] = [];
     for (const [joint, run] of this.runs) {
       if (now < run.start) continue;
@@ -195,13 +204,15 @@ export class Live {
   /** The hand took the joint (its slider): its motion or glide ends, the next value counts again. */
   stop(joint: CellJoint): void {
     this.runs.delete(joint);
+    this.next.delete(joint);
     this.holdUntil.delete(joint);
   }
 
   /** Starts the motion its Motion element announces: `target;durationMs;startMs`. At load only one still on its way. */
   private startMotion(s: JointSource, now: number, atLoad: boolean): void {
     const text = this.values.get(key(s.motionId!, 'Value'))?.trim() ?? '';
-    if (!text) return;
+    if (!text || this.motionTexts.get(s.motionId!) === text) return;
+    this.motionTexts.set(s.motionId!, text);
     const [t, d, st] = text.split(';');
     const target = number(t), duration = number(d);
     const start = st?.trim() ? number(st) : now;
@@ -212,8 +223,15 @@ export class Live {
     }
     const end = start + duration;
     if (atLoad && end <= now) return;
-    this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, target), start, end });
-    this.holdUntil.set(s.joint, end + HOLD_MS);
+    const running = this.runs.get(s.joint);
+    // Announced while another motion runs and starting later: it takes over at its start, from
+    // where the running one is then; anything else starts from where the joint is now.
+    if (running && running.end > now && start > now) this.next.set(s.joint, { to: this.target(s, target), start, end });
+    else {
+      this.next.delete(s.joint);
+      this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, target), start, end });
+    }
+    this.holdUntil.set(s.joint, Math.max(this.holdUntil.get(s.joint) ?? -Infinity, end + HOLD_MS));
   }
 
   /** Where the joint is at `now`: on its way, or where it stands. */

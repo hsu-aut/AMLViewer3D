@@ -366,6 +366,30 @@ describe('motion', () => {
     expect(live.tick(11001)).toBe(false);
   });
 
+  it('a motion announced to start after the running one follows it (review I2)', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 900);
+
+    live.apply([motion('90;1000;1000')], 1000);
+    live.apply([motion('0;1000;2000')], 1500);
+    live.tick(1750);
+    expect(joint(cell, 'j1').value).toBeCloseTo(67.5, 9);
+    live.tick(2000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+    live.tick(2500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+  });
+
+  it('the same Motion text again does not restart the motion (review M4)', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 900);
+
+    live.apply([motion('90;1000;1000')], 1000);
+    live.apply([motion('90;1000;1000')], 1250);
+    live.tick(1500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+  });
+
   it('stop ends the motion of a joint where the hand put it', async () => {
     const cell = await cellWith(withMotion('0', ''));
     const live = new Live(cell, 9000);
