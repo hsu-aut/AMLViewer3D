@@ -62,6 +62,12 @@ function resize() {
 new ResizeObserver(resize).observe(canvas.parentElement!);
 renderer.setAnimationLoop(() => {
   controls.update();
+  // Joints on their way are placed from the clock; a hidden page draws nothing and is right on return.
+  if (live?.tick()) {
+    for (const s of live.sources) shownSliders.get(s.joint)?.();
+    helper?.update();
+    dirty = true;
+  }
   if (!dirty) return;
   dirty = false;
   renderer.render(scene, camera);
@@ -257,6 +263,7 @@ function slider(j: CellJoint) {
   }
   shownSliders.set(j, () => { input.value = String(shown(j.value)); v.textContent = fmt(shown(j.value)); });
   input.addEventListener('input', () => {
+    live?.stop(j);
     cell!.setJoint(j, +input.value / scale);
     v.textContent = fmt(+input.value);
     helper?.update();
@@ -338,6 +345,7 @@ function disposeCell() {
   (window as unknown as { cell: Cell | null }).cell = null;
   $('tree').innerHTML = '';
   $('mechs').innerHTML = '';
+  $('motion-switch').hidden = true;
   $('status').textContent = '';
   redraw();
 }
@@ -390,6 +398,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
     scene.add(cell.world);
     live = new Live(cell);
     (window as unknown as { live: Live }).live = live;   // for the console and the probe
+    showMotionSwitch();
     pendingValues.loading = false;
     const meanwhile = pendingValues.take();
     if (meanwhile.length) live.apply(meanwhile);
@@ -451,6 +460,26 @@ function takeValues(changes: ValueChange[]) {
   helper?.update();
   showLiveStatus();
   redraw();
+}
+
+// ---- Without motion data: Jump or Glide ----------------------------------------------------
+const MOTION_KEY = 'aml3d.withoutMotion';
+function storedGlide(): boolean {
+  try { return localStorage.getItem(MOTION_KEY) === 'glide'; } catch { return false; }
+}
+/** The switch, shown while some joint follows a value that announces no motions. */
+function showMotionSwitch() {
+  const box = $('motion-switch');
+  box.hidden = !live?.sources.some(s => !s.motionId);
+  if (live) live.glide = storedGlide();
+  for (const b of box.querySelectorAll('button')) b.classList.toggle('on', (b.dataset.mode === 'glide') === storedGlide());
+}
+for (const b of $('motion-switch').querySelectorAll('button')) {
+  b.addEventListener('click', () => {
+    try { localStorage.setItem(MOTION_KEY, b.dataset.mode!); } catch { /* the choice lasts this page only */ }
+    if (live) live.glide = b.dataset.mode === 'glide';
+    for (const o of $('motion-switch').querySelectorAll('button')) o.classList.toggle('on', o === b);
+  });
 }
 
 /** "Live: 3 joints follow values · alarm: Speed too high" at the end of the status line. */

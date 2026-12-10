@@ -62,6 +62,13 @@ footer .counts { min-width: 0; flex: 0 1000 auto; overflow: hidden; text-overflo
 footer #live-status { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 footer #live-status:empty { display: none; }
 #mechs .row { padding-left: 12px; }
+#motion-switch { padding: 0 12px 8px; color: var(--muted); font-size: 12px; }
+#motion-switch[hidden] { display: none; }
+#motion-switch .seg { display: inline-flex; margin-left: 4px; }
+#motion-switch .seg button { padding: 2px 8px; font-size: 12px; }
+#motion-switch .seg button:first-child { border-radius: 6px 0 0 6px; }
+#motion-switch .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+#motion-switch .seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 
 /* Every part has a fixed cell, so hiding one does not shift the others. */
 header { grid-row: 1; }
