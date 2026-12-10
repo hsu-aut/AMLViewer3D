@@ -39,7 +39,18 @@ export interface JointSource {
   how: 'link' | 'name';
   factor: number;
   offset: number;
+  /** The child element `Motion` of the value's element, which announces the joint's motions; null without one. */
+  motionId: string | null;
 }
+
+/** A joint on its way: from where it was to its target, between two moments (wall-clock ms). */
+interface Run { from: number; to: number; start: number; end: number }
+
+/** Plain values of a joint are held this long after its motion ends: a sample taken during the motion may come late. */
+const HOLD_MS = 1500;
+/** Glide moves over the time since the previous value, within these bounds. */
+const GLIDE_MIN_MS = 100;
+const GLIDE_MAX_MS = 2000;
 
 interface AlarmRule {
   name: string;
@@ -113,24 +124,115 @@ export class Live {
   private readonly values = new Map<string, string | null>();
   private readonly rules: AlarmRule[] = [];
   private readonly shown = new Map<string, THREE.BoxHelper>();
+  /** Joints on their way, by a Motion or gliding. */
+  private readonly runs = new Map<CellJoint, Run>();
+  /** Joints whose plain values are held until then (a motion runs or just ended). */
+  private readonly holdUntil = new Map<CellJoint, number>();
+  /** When each followed element's value last came, for Glide. */
+  private readonly lastValueAt = new Map<string, number>();
+  /** Motion elements whose text did not parse, named once. */
+  private readonly badMotions = new Set<string>();
+  /** Without a Motion element: false jumps to a new value, true glides to it. */
+  glide = false;
 
-  constructor(private readonly cell: Cell) {
+  constructor(private readonly cell: Cell, now = Date.now()) {
     for (const el of cell.aml.byId.values()) flatten(el.attributes, '', (path, value) => this.values.set(key(el.id, path), value));
     this.findSources();
     this.findAlarms();
     this.follow(this.sources);
+    // A motion still on its way when the document is loaded is joined; an older one is history.
+    for (const s of this.sources) {
+      if (s.motionId) this.startMotion(s, now, true);
+    }
     this.showAlarms();
   }
 
-  /** Takes new values: joints follow, frames change. */
-  apply(changes: ValueChange[]): void {
+  /** Takes new values: joints follow or start their motions, frames change. `now` is wall-clock ms. */
+  apply(changes: ValueChange[], now = Date.now()): void {
     const changed = new Set<string>();
     for (const c of changes) {
       this.values.set(key(c.id, c.path), c.value);
       if (c.path === 'Value') changed.add(c.id);
     }
-    this.follow(this.sources.filter(s => changed.has(s.elementId)));
+    for (const s of this.sources) {
+      if (s.motionId && changed.has(s.motionId)) this.startMotion(s, now, false);
+    }
+    const direct: JointSource[] = [];
+    for (const s of this.sources.filter(s => changed.has(s.elementId))) {
+      const previous = this.lastValueAt.get(s.elementId);
+      this.lastValueAt.set(s.elementId, now);
+      if ((this.holdUntil.get(s.joint) ?? -Infinity) > now) continue;
+      const v = number(this.values.get(key(s.elementId, 'Value')));
+      if (v != null && this.glide && !s.motionId && previous !== undefined) {
+        const ms = Math.min(GLIDE_MAX_MS, Math.max(GLIDE_MIN_MS, now - previous));
+        this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, v), start: now, end: now + ms });
+        continue;
+      }
+      if (v != null) this.runs.delete(s.joint);
+      direct.push(s);
+    }
+    this.follow(direct);
     this.showAlarms();
+  }
+
+  /**
+   * Places the joints on their way at the moment `now` (wall-clock ms) and lets finished ones go.
+   * True when a joint was placed, so the view must be drawn again.
+   */
+  tick(now = Date.now()): boolean {
+    const moves: [CellJoint, number][] = [];
+    for (const [joint, run] of this.runs) {
+      if (now < run.start) continue;
+      moves.push([joint, this.at(run, now)]);
+      if (now >= run.end) this.runs.delete(joint);
+    }
+    if (!moves.length) return false;
+    this.cell.setJoints(moves);
+    this.updateFrames();
+    return true;
+  }
+
+  /** The hand took the joint (its slider): its motion or glide ends, the next value counts again. */
+  stop(joint: CellJoint): void {
+    this.runs.delete(joint);
+    this.holdUntil.delete(joint);
+  }
+
+  /** Starts the motion its Motion element announces: `target;durationMs;startMs`. At load only one still on its way. */
+  private startMotion(s: JointSource, now: number, atLoad: boolean): void {
+    const text = this.values.get(key(s.motionId!, 'Value'))?.trim() ?? '';
+    if (!text) return;
+    const [t, d, st] = text.split(';');
+    const target = number(t), duration = number(d);
+    const start = st?.trim() ? number(st) : now;
+    if (target == null || duration == null || duration < 0 || start == null) {
+      if (!this.badMotions.has(s.motionId!)) this.problems.push(`${s.label}: Motion "${text}" is not target;durationMs;startMs`);
+      this.badMotions.add(s.motionId!);
+      return;
+    }
+    const end = start + duration;
+    if (atLoad && end <= now) return;
+    this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, target), start, end });
+    this.holdUntil.set(s.joint, end + HOLD_MS);
+  }
+
+  /** Where the joint is at `now`: on its way, or where it stands. */
+  private position(joint: CellJoint, now: number): number {
+    const run = this.runs.get(joint);
+    return run ? this.at(run, now) : joint.value;
+  }
+
+  private at(run: Run, now: number): number {
+    const f = run.end > run.start ? Math.min(1, Math.max(0, (now - run.start) / (run.end - run.start))) : 1;
+    return run.from + (run.to - run.from) * f;
+  }
+
+  /** A value of the source as a joint value: scaled, held within the joint's limits. */
+  private target(s: JointSource, v: number): number {
+    let value = v * s.factor + s.offset;
+    if (s.joint.min != null) value = Math.max(s.joint.min, value);
+    if (s.joint.max != null) value = Math.min(s.joint.max, value);
+    return value;
   }
 
   /** The alarms active now, the highest severity first. */
@@ -168,10 +270,7 @@ export class Live {
     for (const s of sources) {
       const v = number(this.values.get(key(s.elementId, 'Value')));
       if (v == null) continue;
-      let value = v * s.factor + s.offset;
-      if (s.joint.min != null) value = Math.max(s.joint.min, value);
-      if (s.joint.max != null) value = Math.min(s.joint.max, value);
-      moves.push([s.joint, value]);
+      moves.push([s.joint, this.target(s, v)]);
     }
     if (!moves.length) return;
     this.cell.setJoints(moves);
@@ -194,7 +293,7 @@ export class Live {
         continue;
       }
       taken.add(joint);
-      this.sources.push({ joint, elementId: link.value.id, label: link.value.name, how: 'link', factor: link.joint.factor, offset: link.joint.offset });
+      this.sources.push({ joint, elementId: link.value.id, label: link.value.name, how: 'link', factor: link.joint.factor, offset: link.joint.offset, motionId: child(link.value, 'Motion')?.id ?? null });
     }
     const mechanismElements = new Set(this.cell.mechanisms.map(m => m.element));
     for (const m of this.cell.mechanisms) {
@@ -202,7 +301,7 @@ export class Live {
         if (taken.has(joint)) continue;
         const named = this.nearest(m, mechanismElements, e => (e.name === joint.name || e.name === joint.sid) && hasValue(e));
         if (named.length > 1) this.problems.push(`${m.element.name}: ${named.length} values named "${joint.name}" equally near; the joint follows none`);
-        else if (named.length === 1) this.sources.push({ joint, elementId: named[0].id, label: named[0].name, how: 'name', factor: 1, offset: 0 });
+        else if (named.length === 1) this.sources.push({ joint, elementId: named[0].id, label: named[0].name, how: 'name', factor: 1, offset: 0, motionId: child(named[0], 'Motion')?.id ?? null });
       }
     }
   }

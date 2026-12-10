@@ -236,3 +236,144 @@ describe('values that come while no document is shown', () => {
     expect(pending.take()).toEqual([]);
   });
 });
+
+describe('motion', () => {
+  // The joint's value element j1 with a Motion child; times are wall-clock ms passed in.
+  const withMotion = (value: string, motion: string) =>
+    valueElement('j1', 'arm-j1', value, valueElement('Motion', 'arm-j1-m', motion));
+  const motion = (text: string) => ({ id: 'arm-j1-m', path: 'Value', value: text });
+  const value = (text: string) => ({ id: 'arm-j1', path: 'Value', value: text });
+
+  it('a Motion moves the joint over its duration', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;10000')], 10000);
+    expect(live.tick(10500)).toBe(true);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+    live.tick(11000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+    expect(live.tick(11001)).toBe(false);
+  });
+
+  it('a late Motion is joined where it is now', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;10000')], 10800);
+    live.tick(10800);
+    expect(joint(cell, 'j1').value).toBeCloseTo(72, 9);
+  });
+
+  it('a start in the future holds the joint until then', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;20000')], 10000);
+    expect(live.tick(15000)).toBe(false);
+    expect(joint(cell, 'j1').value).toBeCloseTo(0, 9);
+    live.tick(20500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+  });
+
+  it('a Motion without a start starts when it arrives', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000')], 10000);
+    live.tick(10250);
+    expect(joint(cell, 'j1').value).toBeCloseTo(22.5, 9);
+  });
+
+  it('Factor, Offset and the limits apply to the target', async () => {
+    const cell = await cellWith(linked('2').replace(`${attr('Value', '5')}`, `${attr('Value', '0')}${valueElement('Motion', 'feed-m', '')}`));
+    const live = new Live(cell, 9000);
+
+    live.apply([{ id: 'feed-m', path: 'Value', value: '100;0;10000' }], 10000);
+    live.tick(10000);
+    expect(joint(cell, 'j2').value).toBeCloseTo(135, 9);
+  });
+
+  it('plain values are held during a motion and 1.5 s after it', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;10000')], 10000);
+    live.apply([value('30')], 10500);
+    live.tick(10500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+    live.tick(11000);
+    live.apply([value('40')], 12000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+    live.apply([value('50')], 12600);
+    expect(joint(cell, 'j1').value).toBeCloseTo(50, 9);
+  });
+
+  it('a Motion over at load time is ignored', async () => {
+    const cell = await cellWith(withMotion('10', '90;1000;1000'));
+    const live = new Live(cell, 50000);
+
+    expect(live.tick(50000)).toBe(false);
+    expect(joint(cell, 'j1').value).toBeCloseTo(10, 9);
+  });
+
+  it('a Motion still running at load is joined', async () => {
+    const cell = await cellWith(withMotion('0', '90;1000;49500'));
+    const live = new Live(cell, 50000);
+
+    live.tick(50000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(45, 9);
+  });
+
+  it('a Motion that does not parse leaves the joint and is named once', async () => {
+    const cell = await cellWith(withMotion('30', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('abc;x')], 10000);
+    live.apply([motion('abc;y')], 10100);
+    expect(live.tick(10100)).toBe(false);
+    expect(joint(cell, 'j1').value).toBeCloseTo(30, 9);
+    expect(live.problems.filter(p => p.includes('Motion'))).toHaveLength(1);
+  });
+
+  it('Glide moves over the time since the previous value', async () => {
+    const cell = await cellWith(valueElement('j1', 'arm-j1', '0'));
+    const live = new Live(cell, 0);
+    live.glide = true;
+
+    live.apply([value('0')], 1000);
+    live.apply([value('100')], 2000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(0, 9);
+    live.tick(2500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(50, 9);
+    live.tick(3000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(100, 9);
+  });
+
+  it('Glide takes at most 2 s, the first value after loading jumps, and Jump sets at once', async () => {
+    const cell = await cellWith(valueElement('j1', 'arm-j1', '0'));
+    const live = new Live(cell, 0);
+    live.glide = true;
+
+    live.apply([value('20')], 1000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(20, 9);
+    live.apply([value('120')], 10000);
+    live.tick(11000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(70, 9);
+    live.glide = false;
+    live.apply([value('-10')], 11000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(-10, 9);
+    expect(live.tick(11001)).toBe(false);
+  });
+
+  it('stop ends the motion of a joint where the hand put it', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;10000')], 10000);
+    cell.setJoint(joint(cell, 'j1'), 5);
+    live.stop(joint(cell, 'j1'));
+    expect(live.tick(10500)).toBe(false);
+    expect(joint(cell, 'j1').value).toBeCloseTo(5, 9);
+  });
+});
