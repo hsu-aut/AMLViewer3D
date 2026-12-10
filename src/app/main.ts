@@ -93,6 +93,8 @@ let selected: string | null = null;
 let helper: THREE.BoxHelper | null = null;
 /** Joints following values and alarm frames of the document shown; values that came while it loaded. */
 let live: Live | null = null;
+/** How many problems the live values had when the document was shown; later ones go to the live part of the status line. */
+let liveProblemsAtLoad = 0;
 const pendingValues = new PendingValues();
 /** The sliders shown, to follow their joints when values move them. */
 const shownSliders = new Map<CellJoint, () => void>();
@@ -397,6 +399,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
     (window as unknown as { cell: Cell }).cell = cell;   // for the console and browser tests
     scene.add(cell.world);
     live = new Live(cell);
+    liveProblemsAtLoad = live.problems.length;
     (window as unknown as { live: Live }).live = live;   // for the console and the probe
     showMotionSwitch();
     pendingValues.loading = false;
@@ -489,6 +492,8 @@ function showLiveStatus() {
   const alarms = live.active();
   const parts: string[] = [];
   if (live.sources.length) parts.push(`${live.sources.length} joint${live.sources.length === 1 ? '' : 's'} follow${live.sources.length === 1 ? 's' : ''} values`);
+  const later = live.problems.slice(liveProblemsAtLoad);
+  if (later.length) parts.push(`<span style="color:var(--warn)" title="${esc(later.slice(-30).join('\n'))}">${later.length} value problem${later.length === 1 ? '' : 's'}</span>`);
   if (alarms.length) parts.push(`<span style="color:${alarms[0].color === 'red' ? '#e0201c' : '#f08c00'}">${alarms.length === 1 ? `alarm: ${esc(alarms[0].message)}` : `${alarms.length} alarms`}</span>`);
   box.innerHTML = parts.length ? ` · Live: ${parts.join(' · ')}` : '';
 }

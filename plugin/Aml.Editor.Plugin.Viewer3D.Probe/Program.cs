@@ -296,6 +296,10 @@ internal static class Program
             var arrived = await Until(async () => double.TryParse(await Eval(plugin, jointNow), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var v) && Math.Abs(v - goal) < 0.01, TimeSpan.FromSeconds(3));
             Check(arrived, "and at its target after it");
+            // A Motion text the viewer cannot read is named in the live part of the status line.
+            motion.Attribute["Value"]!.Value = "90,5;1000";
+            var named = await Until(async () => Unquote(await Eval(plugin, "document.getElementById('live-status')?.textContent ?? ''")).Contains("value problem"), TimeSpan.FromSeconds(5));
+            Check(named, "a Motion that cannot be read is named in the status line");
             value.Node.Remove();
             loads = 0;
             plugin.Attach(document);

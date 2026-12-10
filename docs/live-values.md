@@ -89,13 +89,15 @@ target;durationMs;startMs
 Bind `Motion` to its own NodeId, as any value; a new text starts a new motion. The joint runs
 from where it is to the target at constant speed. A motion that arrives late, as sampling makes
 it, is joined where it is now: 0.8 s into a 1 s motion the joint stands at 80 % and runs the rest.
-A start still to come holds the joint until then. A new motion while one runs starts from where
-the joint is. While a motion runs, and for 1.5 s after its end, the joint's plain `Value` is
+A start still to come holds the joint until then. A motion announced while another still runs
+and starting later takes over at its start, from where the running one is then, so the plant can
+announce the next motion early; one starting at once starts from where the joint is. The same text
+written again is no new motion, so give each motion its own `startMs`. While a motion runs, and for 1.5 s after its end, the joint's plain `Value` is
 taken but not shown, so a sample taken during the motion cannot pull it back; a value after that
 counts as usual, so the plant should write the end position to `Value` too. When the document is
 loaded, a motion still on its way is joined and an older one is ignored. A text that does not
-read as `target;durationMs;startMs` leaves the joint where it is, and the problems of the status
-line name it.
+read as `target;durationMs;startMs` (a decimal comma, say) leaves the joint where it is, and the
+status line names it.
 
 **Without motion data.** For joints whose value element has no `Motion`, a switch above the list
 of mechanisms chooses: **Jump** (the default) puts the joint on each new value at once; **Glide**
