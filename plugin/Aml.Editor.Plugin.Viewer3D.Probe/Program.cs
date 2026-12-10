@@ -249,6 +249,9 @@ internal static class Program
             var wanted = low is { } l && high is { } h ? Math.Round(l + (h - l) * 0.3, 3) : 10;
             var value = owner.InternalElement.Append(jointName);
             value.Attribute.Append("Value").Value = "0";
+            // Its Motion element announces motions (target;durationMs;startMs), checked below.
+            var motion = value.InternalElement.Append("Motion");
+            motion.Attribute.Append("Value").Value = "";
             loads = 0;
             plugin.Attach(document);
             await Until(() => loads == 1, TimeSpan.FromMinutes(5));
@@ -282,6 +285,17 @@ internal static class Program
             window.Width = width;
             await Task.Delay(500);
             await Capture(plugin, Path.Combine(output, "4b-live.png"));
+            // 7c. A Motion moves the joint over its duration: halfway after half of it, at the target at the end.
+            var goal = low is { } l2 && high is { } h2 ? Math.Round(l2 + (h2 - l2) * 0.7, 3) : 40;
+            var start = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            motion.Attribute["Value"]!.Value = FormattableString.Invariant($"{goal};1000;{start}");
+            await Task.Delay(500);
+            double.TryParse(await Eval(plugin, jointNow), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mid);
+            var share = (mid - wanted) / (goal - wanted);
+            Check(share > 0.25 && share < 0.75, FormattableString.Invariant($"a Motion to {goal} over 1 s has the joint {share:P0} of the way after 0.5 s"));
+            var arrived = await Until(async () => double.TryParse(await Eval(plugin, jointNow), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) && Math.Abs(v - goal) < 0.01, TimeSpan.FromSeconds(3));
+            Check(arrived, "and at its target after it");
             value.Node.Remove();
             loads = 0;
             plugin.Attach(document);
