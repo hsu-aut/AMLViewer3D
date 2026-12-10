@@ -119,7 +119,8 @@ document in a WebView2 with this page:
   in the editor or written by another plugin such as AMLOpcUa while its live values
   run. A joint follows a value named like it, or one linked to it (a `COLLADAInterface`
   on the joint, a `SignalInterface` on the value, an `InternalLink`); an element whose
-  alarm is active gets a red or orange frame. See [docs/live-values.md](docs/live-values.md).
+  alarm is active gets a red or orange frame. A plant can announce a joint's motion, and the joint
+  moves smoothly between the samples. See [docs/live-values.md](docs/live-values.md).
 - The page cannot be navigated away: dropped files and links are blocked. WebView2
   keeps its profile in `%LOCALAPPDATA%\AmlViewer3D\WebView2`; the plugin's log is
   in `%TEMP%\aml3d-viewer`.
@@ -146,7 +147,8 @@ reported and "Try again" mends it, the page loads the document,
 fills the view, a click in 3D reaches the editor as a selection, a selection from
 the editor marks the part, one from another document's tree does not, a selection
 made during a reload is shown after it, three quick reloads end in one load, the
-dark theme arrives, a value changed in the document moves the joint named like it,
+dark theme arrives, a value changed in the document moves the joint named like it, a `Motion`
+moves it over time,
 the live part of the status line stays whole in a narrow panel, a link cannot lead the
 page away, the view comes back after its browser process ends, closing and opening a
 document again works. With the robot cell, as .aml and as .amlx, all checks pass:

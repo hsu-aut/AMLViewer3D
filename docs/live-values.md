@@ -56,6 +56,57 @@ past the joint's limits is held at the limit. A value that is no number leaves t
 is. The slider of a joint that follows a value shows ⛓ and the value's element; it can still be
 moved by hand until the next value comes.
 
+## Smooth motion
+
+Values often come about once per second (AMLOpcUa samples at that rate), so a joint that follows
+them jumps. A plant that knows its motions beforehand can announce them, and the joint moves on
+time between the samples.
+
+**Motion.** The joint's value element (the one it follows, by link or by name) gets a child
+InternalElement named `Motion` with one `Value`:
+
+```
+target;durationMs;startMs
+```
+
+- `target` is in the unit of the joint's value; `Factor`, `Offset` and the limits apply as for
+  `Value`.
+- `durationMs` is how long the motion takes (0 or more).
+- `startMs` is when it starts, as Unix milliseconds on the wall clock (the plant and the editor
+  run on the same computer, or on synchronised clocks). Without it, the motion starts when the
+  value arrives.
+
+```xml
+<InternalElement Name="SwivelArm" ID="dist-swivel">
+  <Attribute Name="Value" AttributeDataType="xs:double"><Value>0</Value></Attribute>
+  <ExternalInterface Name="Signal" ID="dist-swivel-signal" RefBaseClassPath="…/SignalInterface"/>
+  <InternalElement Name="Motion" ID="dist-swivel-motion">
+    <Attribute Name="Value" AttributeDataType="xs:string"><Value>180;1200;1765360800000</Value></Attribute>
+  </InternalElement>
+</InternalElement>
+```
+
+Bind `Motion` to its own NodeId, as any value; a new text starts a new motion. The joint runs
+from where it is to the target at constant speed. A motion that arrives late, as sampling makes
+it, is joined where it is now: 0.8 s into a 1 s motion the joint stands at 80 % and runs the rest.
+A start still to come holds the joint until then. A new motion while one runs starts from where
+the joint is. While a motion runs, and for 1.5 s after its end, the joint's plain `Value` is
+taken but not shown, so a sample taken during the motion cannot pull it back; a value after that
+counts as usual, so the plant should write the end position to `Value` too. When the document is
+loaded, a motion still on its way is joined and an older one is ignored. A text that does not
+read as `target;durationMs;startMs` leaves the joint where it is, and the problems of the status
+line name it.
+
+**Without motion data.** For joints whose value element has no `Motion`, a switch above the list
+of mechanisms chooses: **Jump** (the default) puts the joint on each new value at once; **Glide**
+moves it there over the time since the previous value of that element (0.1 to 2 s), so it runs up
+to one interval behind. The first value after loading jumps. The choice is kept in the viewer
+(in the plugin, across editor runs).
+
+Moving a slider by hand ends the joint's motion or glide; the next value counts again. The view
+is drawn only while something moves. In a hidden panel nothing is drawn; when it is shown again,
+every joint stands where it belongs at that moment.
+
 ## Alarms
 
 Alarms are the alarm elements of OPC 10000-9 as AMLOpcUa writes them ("Create alarm…",

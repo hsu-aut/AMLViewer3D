@@ -5,6 +5,13 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Smooth motion: a joint moves to its target over time when the document announces the motion
+  in a `Motion` element below the joint's value (`target;durationMs;startMs`); a motion that
+  arrives late is joined where it is now. For values without motion data a switch chooses
+  between Jump (as before) and Glide. See `docs/live-values.md`.
+
 ## [0.2.2]
 
 ### Added
