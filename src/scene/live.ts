@@ -28,6 +28,7 @@
 import * as THREE from 'three';
 import type { AmlAttribute, AmlElement } from '../aml/reader';
 import type { Cell, CellElement, CellJoint, Mechanism } from './cell';
+import { Timeline, parseTiming } from './timing';
 
 export interface ValueChange { id: string; path: string; value: string | null }
 
@@ -46,8 +47,6 @@ export interface JointSource {
 /** A joint on its way: from where it was to its target, between two moments (wall-clock ms). */
 interface Run { from: number; to: number; start: number; end: number }
 
-/** Plain values of a joint are held this long after its motion ends: a sample taken during the motion may come late. */
-const HOLD_MS = 1500;
 /** Glide moves over the time since the previous value, within these bounds. */
 const GLIDE_MIN_MS = 100;
 const GLIDE_MAX_MS = 2000;
@@ -124,14 +123,8 @@ export class Live {
   private readonly values = new Map<string, string | null>();
   private readonly rules: AlarmRule[] = [];
   private readonly shown = new Map<string, THREE.BoxHelper>();
-  /** Joints on their way, by a Motion or gliding. */
-  private readonly runs = new Map<CellJoint, Run>();
-  /** Motions announced to start while another still runs: they take over at their start. */
-  private readonly next = new Map<CellJoint, Omit<Run, 'from'>>();
-  /** The last text of each Motion element: the same text written again is no new motion. */
-  private readonly motionTexts = new Map<string, string>();
-  /** Joints whose plain values are held until then (a motion runs or just ended). */
-  private readonly holdUntil = new Map<CellJoint, number>();
+  /** Joints on their way, by a Motion or gliding (timing.ts: late join, queue, hold, repeated text). */
+  private readonly timeline = new Timeline<CellJoint, Run>((joint, run, at) => ({ ...run, from: this.position(joint, at) }));
   /** When each followed element's value last came, for Glide. */
   private readonly lastValueAt = new Map<string, number>();
   /** Motion elements whose text did not parse, named once. */
@@ -165,14 +158,14 @@ export class Live {
     for (const s of this.sources.filter(s => changed.has(s.elementId))) {
       const previous = this.lastValueAt.get(s.elementId);
       this.lastValueAt.set(s.elementId, now);
-      if ((this.holdUntil.get(s.joint) ?? -Infinity) > now) continue;
+      if (this.timeline.held(s.joint, now)) continue;
       const v = number(this.values.get(key(s.elementId, 'Value')));
       if (v != null && this.glide && !s.motionId && previous !== undefined) {
         const ms = Math.min(GLIDE_MAX_MS, Math.max(GLIDE_MIN_MS, now - previous));
-        this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, v), start: now, end: now + ms });
+        this.timeline.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, v), start: now, end: now + ms });
         continue;
       }
-      if (v != null) this.runs.delete(s.joint);
+      if (v != null) this.timeline.runs.delete(s.joint);
       direct.push(s);
     }
     this.follow(direct);
@@ -184,16 +177,12 @@ export class Live {
    * True when a joint was placed, so the view must be drawn again.
    */
   tick(now = Date.now()): boolean {
-    for (const [joint, n] of this.next) {
-      if (now < n.start) continue;
-      this.runs.set(joint, { ...n, from: this.position(joint, n.start) });
-      this.next.delete(joint);
-    }
+    this.timeline.promote(now);
     const moves: [CellJoint, number][] = [];
-    for (const [joint, run] of this.runs) {
+    for (const [joint, run] of this.timeline.runs) {
       if (now < run.start) continue;
       moves.push([joint, this.at(run, now)]);
-      if (now >= run.end) this.runs.delete(joint);
+      if (now >= run.end) this.timeline.runs.delete(joint);
     }
     if (!moves.length) return false;
     this.cell.setJoints(moves);
@@ -203,40 +192,26 @@ export class Live {
 
   /** The hand took the joint (its slider): its motion or glide ends, the next value counts again. */
   stop(joint: CellJoint): void {
-    this.runs.delete(joint);
-    this.next.delete(joint);
-    this.holdUntil.delete(joint);
+    this.timeline.stop(joint);
   }
 
   /** Starts the motion its Motion element announces: `target;durationMs;startMs`. At load only one still on its way. */
   private startMotion(s: JointSource, now: number, atLoad: boolean): void {
     const text = this.values.get(key(s.motionId!, 'Value'))?.trim() ?? '';
-    if (!text || this.motionTexts.get(s.motionId!) === text) return;
-    this.motionTexts.set(s.motionId!, text);
+    if (!this.timeline.fresh(s.motionId!, text)) return;
     const [t, d, st] = text.split(';');
-    const target = number(t), duration = number(d);
-    const start = st?.trim() ? number(st) : now;
-    if (target == null || duration == null || duration < 0 || start == null) {
+    const target = number(t), timing = parseTiming(st, d, now);
+    if (target == null || !timing) {
       if (!this.badMotions.has(s.motionId!)) this.problems.push(`${s.label}: Motion "${text}" is not target;durationMs;startMs`);
       this.badMotions.add(s.motionId!);
       return;
     }
-    const end = start + duration;
-    if (atLoad && end <= now) return;
-    const running = this.runs.get(s.joint);
-    // Announced while another motion runs and starting later: it takes over at its start, from
-    // where the running one is then; anything else starts from where the joint is now.
-    if (running && running.end > now && start > now) this.next.set(s.joint, { to: this.target(s, target), start, end });
-    else {
-      this.next.delete(s.joint);
-      this.runs.set(s.joint, { from: this.position(s.joint, now), to: this.target(s, target), start, end });
-    }
-    this.holdUntil.set(s.joint, Math.max(this.holdUntil.get(s.joint) ?? -Infinity, end + HOLD_MS));
+    this.timeline.announce(s.joint, { from: NaN, to: this.target(s, target), ...timing }, now, atLoad);
   }
 
   /** Where the joint is at `now`: on its way, or where it stands. */
   private position(joint: CellJoint, now: number): number {
-    const run = this.runs.get(joint);
+    const run = this.timeline.runs.get(joint);
     return run ? this.at(run, now) : joint.value;
   }
 
