@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import type { AmlElement } from '../aml/reader';
 import type { Cell, CellElement } from './cell';
 import { frameMatrix } from './frame';
-import { Timeline, parseTiming, type Timed } from './timing';
+import { HOLD_MS, Timeline, parseTiming, type Timed } from './timing';
 
 export interface FreePart {
   entry: CellElement;
@@ -34,7 +34,7 @@ export interface FreePart {
 }
 
 interface Point { p: THREE.Vector3; q: THREE.Quaternion }
-interface Path extends Timed { points: Point[]; /** Cumulative length at each point. */ at: number[] }
+interface Path extends Timed { points: Point[]; /** Cumulative length at each point. */ at: number[]; /** False when the text left startMs empty. */ timed: boolean }
 interface Pose { point: Point; carrier: string | null }
 
 interface Ride { carrier: State; rel: THREE.Matrix4; /** When its Pose arrived (wall-clock ms). */ since: number }
@@ -116,7 +116,10 @@ export class FreeParts {
       if (now < path.end) continue;
       this.timeline.runs.delete(state);
       const ride = state.pendingRide;
-      if (ride && !this.timeline.queuedOf(state)) {
+      const queued = this.timeline.queuedOf(state);
+      // The ride begins now, unless a queued path sets the part down later (a lift-off queued
+      // behind ends the ride at its own start).
+      if (ride && (!queued || !this.setsDown(queued, ride))) {
         state.pendingRide = null;
         if (this.reaches(ride.carrier, state)) this.problem(state.part.poseId!, `${state.part.label}: riding on "${ride.carrier.part.label}" comes back to ${state.part.label}`);
         else state.ride = ride;
@@ -179,6 +182,15 @@ export class FreeParts {
     return true;
   }
 
+  /**
+   * True when the path sets the part down onto the ride rather than lifting it off: it started
+   * before the riding Pose came. A path without startMs starts when it arrives, so it counts as
+   * the set-down when it arrives within HOLD_MS (a sampling turn or so) after the riding Pose.
+   */
+  private setsDown(path: Path, ride: Ride, now = path.start): boolean {
+    return path.timed ? path.start <= ride.since : now - ride.since <= HOLD_MS;
+  }
+
   /** True when `from` is `target` or rides on it, directly or through others. */
   private reaches(from: State, target: State): boolean {
     let s: State | null = from;
@@ -231,13 +243,15 @@ export class FreeParts {
       this.problem(id, `${state.part.label}: Motion "${text}" is not startMs;durationMs;x,y,z,rx,ry,rz;…`);
       return;
     }
-    const ride = state.ride;
+    const ride = state.ride, waiting = state.pendingRide;
     if (!this.timeline.announce(state, path, now, atLoad)) return;
     // Started before the riding Pose came: the set-down path came late; the ride resumes at its end.
-    if (ride && path.start <= ride.since) {
+    if (ride && this.setsDown(path, ride, now)) {
       this.leave(state);
       state.pendingRide = ride;
     }
+    // A lift-off that replaces the set-down going now: the waiting ride is off.
+    else if (waiting && !this.setsDown(path, waiting, now) && this.timeline.runs.get(state) === path) state.pendingRide = null;
   }
 
   private readPath(text: string, now: number): Path | null {
@@ -252,7 +266,7 @@ export class FreeParts {
     }
     const at = [0];
     for (let i = 1; i < points.length; i++) at.push(at[i - 1] + points[i].p.distanceTo(points[i - 1].p));
-    return { ...timing, points, at };
+    return { ...timing, points, at, timed: !!start?.trim() };
   }
 
   /** Where a path is at `now`: by length at constant speed; a path without length gives each segment the same time. */

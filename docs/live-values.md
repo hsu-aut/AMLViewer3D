@@ -176,7 +176,10 @@ carrier hides what it carries, and a part may ride on a part that rides.
 - Setting down: write the riding `Pose` and the path that sets the part down at the same moment.
   They may arrive in either order: a path that started before the riding `Pose` arrived runs, and
   a riding `Pose` arriving while a path goes waits; either way the ride begins at the path's end,
-  and the 1.5 s hold does not apply to it.
+  and the 1.5 s hold does not apply to it. A set-down path without `startMs` counts as starting when
+  it arrives; it sets the part down when it arrives within 1.5 s after the riding `Pose`. A lift-off
+  announced while a set-down still goes ends the waiting ride: at once if it replaces the set-down,
+  at its own start if it starts later.
 - A name that is no sibling free part, or a ride that would come back to the part itself, leaves
   the part where it is.
 

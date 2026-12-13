@@ -307,6 +307,44 @@ describe('free parts', () => {
       expect(local(group(cell, 'b'))).toEqual([5, 0, 1]);
     });
 
+    it('a set-down path without startMs, one sampling turn after its riding Pose, still sets down', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '2;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;3;0;0;0' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-pose', '0;0;1;0;0;0;Part_A')], 0);
+      live.apply([value('b-motion', ';1000;0,0,3,0,0,0;2,0,1,0,0,0')], 900);
+      live.tick(1900);
+      live.apply([value('a-pose', '5;0;0;0;0;0')], 2000);
+      expect(local(group(cell, 'b'))).toEqual([5, 0, 1]);
+    });
+
+    it('a lift-off announced while a set-down waits: the part rides from the set-down end until the lift-off', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '2;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;3;0;0;0' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-motion', '0;1000;0,0,3,0,0,0;2,0,1,0,0,0')], 0);
+      live.apply([value('b-pose', '0;0;1;0;0;0;Part_A')], 500);
+      live.apply([value('b-motion', '5000;1000;3,0,1,0,0,0;0,0,9,0,0,0')], 900);
+      live.tick(1000);
+      live.apply([value('a-pose', '3;0;0;0;0;0')], 2000);
+      expect(local(group(cell, 'b'))).toEqual([3, 0, 1]);   // rides after the set-down
+      live.tick(6000);
+      live.apply([value('a-pose', '7;0;0;0;0;0')], 8000);
+      expect(local(group(cell, 'b'))).toEqual([0, 0, 9]);   // lifted off, stays off
+    });
+
+    it('a lift-off starting now replaces a set-down still running: no ride afterwards', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '2;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;3;0;0;0' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-motion', '0;1000;0,0,3,0,0,0;2,0,1,0,0,0')], 0);
+      live.apply([value('b-pose', '0;0;1;0;0;0;Part_A')], 500);
+      live.apply([value('b-motion', '600;1000;1.2,0,1.8,0,0,0;0,0,9,0,0,0')], 600);
+      live.tick(1600);
+      live.apply([value('a-pose', '7;0;0;0;0;0')], 4000);
+      expect(local(group(cell, 'b'))).toEqual([0, 0, 9]);
+    });
+
     it('an unknown carrier, or one that comes back to the part, leaves it and is named', async () => {
       const cell = await cellWith(part('Part_A', 'a', { pose: '0;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;1;0;0;0;Part_A' }));
       const live = new Live(cell, 0);
