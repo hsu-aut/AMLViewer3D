@@ -13,6 +13,7 @@ import { WorkerPool } from '../collada/pool';
 import { buildCell, elementOf, type Cell, type CellElement, type CellJoint, type Mechanism } from '../scene/cell';
 import { isHosted, onHostMessage, post } from './host';
 import { Live, PendingValues, type ValueChange } from '../scene/live';
+import { shownInWorld } from '../scene/parts';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -65,7 +66,7 @@ renderer.setAnimationLoop(() => {
   // Joints on their way are placed from the clock; a hidden page draws nothing and is right on return.
   if (live?.tick()) {
     for (const s of live.sources) shownSliders.get(s.joint)?.();
-    helper?.update();
+    updateHelper();
     dirty = true;
   }
   if (!dirty) return;
@@ -180,8 +181,15 @@ function select(id: string | null, { fromTree = false, fromHost = false } = {}) 
     if (!fromTree && !isHosted) r.row.scrollIntoView({ block: 'center' });
   }
   const object = entry.mapped ?? (entry.instance || hasGeometry(entry.group) ? entry.group : null);
-  if (object) { helper = new THREE.BoxHelper(object, 0x2f6fdb); scene.add(helper); }
+  if (object) { helper = new THREE.BoxHelper(object, 0x2f6fdb); scene.add(helper); updateHelper(); }
   showDetails(entry);
+}
+
+/** The selection frame fits its element again, and is not shown while the element is hidden (a free part). */
+function updateHelper() {
+  if (!helper) return;
+  helper.update();
+  helper.visible = !!helper.object && shownInWorld(helper.object);
 }
 
 function mechanismFor(el: AmlElement): Mechanism | undefined {
@@ -227,7 +235,7 @@ function jointPanel(mech: Mechanism) {
   }
   const reset = document.createElement('button');
   reset.textContent = 'Back to stored pose';
-  reset.addEventListener('click', () => { cell!.resetJoints(mech); helper?.update(); live?.updateFrames(); redraw(); if (selected) showDetails(cell!.elements.get(selected)!); });
+  reset.addEventListener('click', () => { cell!.resetJoints(mech); updateHelper(); live?.updateFrames(); redraw(); if (selected) showDetails(cell!.elements.get(selected)!); });
   box.appendChild(reset);
   return box;
 }
@@ -268,7 +276,7 @@ function slider(j: CellJoint) {
     live?.stop(j);
     cell!.setJoint(j, +input.value / scale);
     v.textContent = fmt(+input.value);
-    helper?.update();
+    updateHelper();
     live?.updateFrames();
     redraw();
   });
@@ -302,7 +310,7 @@ function pick(ev: MouseEvent) {
   const rect = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObject(cell.world, true).filter(h => h.object.visible);
+  const hits = raycaster.intersectObject(cell.world, true).filter(h => shownInWorld(h.object));   // hidden parts are not picked
   const hit = hits.find(h => (h.object as THREE.Mesh).isMesh) ?? hits[0];
   return hit ? elementOf(hit.object) : null;
 }
@@ -425,6 +433,7 @@ async function openDocument(amlText: string, amlUrl: string, { hostTicket, drive
       issues.length ? `<span style="color:var(--warn)" title="${esc(issues.slice(0, 30).join('\n'))}">${issues.length} problems</span>` : 'no problems',
     ].join(' · ') + '</span><span id="live-status"></span>';
     showLiveStatus();
+    afterSwaps();
     $('loading').style.display = 'none';
     redraw();
     post({
@@ -460,9 +469,21 @@ function takeValues(changes: ValueChange[]) {
   }
   live.apply(changes);
   for (const s of live.sources) shownSliders.get(s.joint)?.();
-  helper?.update();
+  updateHelper();
   showLiveStatus();
   redraw();
+  afterSwaps();
+}
+
+/** Template swaps of free parts load their node first; then the view and the status line follow. */
+function afterSwaps() {
+  const shown = live;
+  shown?.parts.settled().then(() => {
+    if (live !== shown) return;
+    updateHelper();
+    showLiveStatus();
+    redraw();
+  });
 }
 
 // ---- Without motion data: Jump or Glide ----------------------------------------------------
@@ -492,6 +513,8 @@ function showLiveStatus() {
   const alarms = live.active();
   const parts: string[] = [];
   if (live.sources.length) parts.push(`${live.sources.length} joint${live.sources.length === 1 ? '' : 's'} follow${live.sources.length === 1 ? 's' : ''} values`);
+  const free = live.parts.parts.length;
+  if (free) parts.push(`${free} part${free === 1 ? '' : 's'} follow${free === 1 ? 's' : ''} values`);
   const later = live.problems.slice(liveProblemsAtLoad);
   if (later.length) parts.push(`<span style="color:var(--warn)" title="${esc(later.slice(-30).join('\n'))}">${later.length} value problem${later.length === 1 ? '' : 's'}</span>`);
   if (alarms.length) parts.push(`<span style="color:${alarms[0].color === 'red' ? '#e0201c' : '#f08c00'}">${alarms.length === 1 ? `alarm: ${esc(alarms[0].message)}` : `${alarms.length} alarms`}</span>`);

@@ -3,7 +3,8 @@ import { parseAml } from '../src/aml/reader';
 import { buildCell, type Cell } from '../src/scene/cell';
 import { frameMatrix } from '../src/scene/frame';
 import { Live } from '../src/scene/live';
-import { bounds, fixtureUrl, newStore, readFixture, worldPosition } from './helpers';
+import { shownInWorld } from '../src/scene/parts';
+import { bounds, fixtureUrl, meshes, newStore, readFixture, worldPosition } from './helpers';
 
 // Free parts (2026-12-10, for the MPS 500): an element with a child Pose, Visible or Template
 // follows it; a Motion below Pose announces a path; a seventh field of Pose lets it ride on a
@@ -121,6 +122,16 @@ describe('free parts', () => {
     await live.parts.settled();
     expect(zOf()).toBeCloseTo(z0, 6);
     expect(cell.elements.get('a')!.instance!.children.length).toBe(1);
+  });
+
+  it('a mesh of a hidden part is not shown in the world, though it is visible itself', async () => {
+    const cell = await cellWith(part('Part_A', 'a', { visible: 'false' }));
+    new Live(cell, 0);
+    const mesh = meshes(cell.elements.get('a')!.instance!)[0];
+
+    expect(mesh.visible).toBe(true);
+    expect(shownInWorld(mesh)).toBe(false);
+    expect(shownInWorld(meshes(cell.elements.get('gripper')!.instance!)[0])).toBe(true);
   });
 
   describe('paths', () => {

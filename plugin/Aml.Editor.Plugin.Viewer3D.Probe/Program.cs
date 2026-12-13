@@ -307,6 +307,54 @@ internal static class Program
         }
         else Line("      live values not checked: no movable joint");
 
+        // 7d. Free parts: an element with geometry gets a Pose, a Motion below it and a Visible;
+        //     the part stands on the Pose, hides, runs its path, and a Pose that does not read is
+        //     named. (Template swaps are covered by the unit tests: these files have no spare node.)
+        var partInfo = Unquote(await Eval(plugin, "(() => { const e = [...window.cell.elements.values()].find(e => e.instance && !e.mapped && e.el.parent && !window.cell.mechanisms.some(m => m.entry === e)); " +
+            "return e ? JSON.stringify([e.el.id, e.group.position.x, e.group.position.y, e.group.position.z]) : ''; })()"));
+        if (partInfo.Length > 0 && JsonSerializer.Deserialize<JsonElement[]>(partInfo) is { } pi
+            && document.FindByID(pi[0].GetString()!, true, null) is InternalElementType partElement)
+        {
+            var (px, py, pz) = (pi[1].GetDouble(), pi[2].GetDouble(), pi[3].GetDouble());
+            var poseElement = partElement.InternalElement.Append("Pose");
+            poseElement.Attribute.Append("Value").Value = "";
+            var pathElement = poseElement.InternalElement.Append("Motion");
+            pathElement.Attribute.Append("Value").Value = "";
+            var visibleElement = partElement.InternalElement.Append("Visible");
+            visibleElement.Attribute.Append("Value").Value = "";
+            loads = 0;
+            plugin.Attach(document);
+            await Until(() => loads == 1, TimeSpan.FromMinutes(5));
+            var partId = JsonSerializer.Serialize(partElement.ID);
+            var partX = $"(() => {{ const g = window.cell.elements.get({partId}).group; return Math.abs(g.position.y - {py.ToString(System.Globalization.CultureInfo.InvariantCulture)}) < 1e-6 && Math.abs(g.position.z - {pz.ToString(System.Globalization.CultureInfo.InvariantCulture)}) < 1e-6 ? g.position.x : null; }})()";
+            double PartX(string text) => double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : double.NaN;
+            poseElement.Attribute["Value"]!.Value = FormattableString.Invariant($"{px + 0.5};{py};{pz};0;0;0");
+            var placed = await Until(async () => Math.Abs(PartX(await Eval(plugin, partX)) - (px + 0.5)) < 1e-6, TimeSpan.FromSeconds(10));
+            Check(placed, $"a Pose written into the document puts {partElement.Name} 0.5 m further along x");
+            Check(Unquote(await Eval(plugin, "document.getElementById('live-status')?.textContent ?? ''")).Contains("part"), "the status line says that parts follow values");
+            visibleElement.Attribute["Value"]!.Value = "false";
+            var hidden = await Until(async () => Unquote(await Eval(plugin, $"window.cell.elements.get({partId}).group.visible ? 'shown' : 'hidden'")) == "hidden", TimeSpan.FromSeconds(5));
+            Check(hidden, "Visible false hides it");
+            visibleElement.Attribute["Value"]!.Value = "true";
+            var pathStart = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            pathElement.Attribute["Value"]!.Value = FormattableString.Invariant($"{pathStart};1000;{px + 0.5},{py},{pz},0,0,0;{px + 1.5},{py},{pz},0,0,0");
+            await Task.Delay(500);
+            var partShare = PartX(await Eval(plugin, partX)) - (px + 0.5);
+            Check(partShare > 0.25 && partShare < 0.75, FormattableString.Invariant($"a path of 1 m over 1 s has the part {partShare:P0} of the way after 0.5 s"));
+            var partArrived = await Until(async () => Math.Abs(PartX(await Eval(plugin, partX)) - (px + 1.5)) < 1e-6, TimeSpan.FromSeconds(3));
+            Check(partArrived, "and at its end after it");
+            poseElement.Attribute["Value"]!.Value = "1,5;0;0;0;0;0";
+            var poseNamed = await Until(async () => Unquote(await Eval(plugin, "document.getElementById('live-status')?.textContent ?? ''")).Contains("value problem"), TimeSpan.FromSeconds(5));
+            Check(poseNamed, "a Pose that cannot be read is named in the status line");
+            await Capture(plugin, Path.Combine(output, "4d-parts.png"));
+            poseElement.Node.Remove();
+            visibleElement.Node.Remove();
+            loads = 0;
+            plugin.Attach(document);
+            await Until(() => loads == 1, TimeSpan.FromMinutes(5));
+        }
+        else Line("      free parts not checked: no element with its own geometry");
+
         // 8. The page cannot be navigated away from the viewer.
         await Eval(plugin, "location.href = 'https://example.com/'; 1");
         await Task.Delay(1500);

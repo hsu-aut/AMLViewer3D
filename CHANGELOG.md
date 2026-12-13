@@ -11,6 +11,10 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   in a `Motion` element below the joint's value (`target;durationMs;startMs`); a motion that
   arrives late is joined where it is now. For values without motion data a switch chooses
   between Jump (as before) and Glide. See `docs/live-values.md`.
+- Free parts: an element with a child `Pose`, `Visible` or `Template` follows it live (pose as a
+  Frame, shown or hidden, which node of its file it shows); a `Motion` below `Pose` announces a
+  path the part runs on time, and a seventh field of `Pose` lets a workpiece ride on its pallet.
+  Hidden parts are not picked. See "Free parts" in `docs/live-values.md`.
 
 ## [0.2.2]
 
