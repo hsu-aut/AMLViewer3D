@@ -63,6 +63,8 @@ export interface Cell {
   mechanisms: Mechanism[];
   attachments: Attachment[];
   problems: string[];
+  /** How Frames are read (see frameMatrix); live poses are read the same way. */
+  frameOrder: 'fixed' | 'moving';
   setJoint(joint: CellJoint, value: number): void;
   /** Several joints at once, posed once. */
   setJoints(values: [CellJoint, number][]): void;
@@ -264,7 +266,7 @@ export async function buildCell(aml: AmlDocument, amlUrl: string, store: Collada
   if (posedAtLoad.length) update();
 
   return {
-    aml, world, elements, mechanisms, attachments, problems, attachmentPoint,
+    aml, world, elements, mechanisms, attachments, problems, attachmentPoint, frameOrder: order,
     setJoint(joint, value) { joint.value = value; update(); },
     setJoints(values) {
       for (const [joint, value] of values) joint.value = value;

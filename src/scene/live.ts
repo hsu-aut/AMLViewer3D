@@ -29,6 +29,7 @@ import * as THREE from 'three';
 import type { AmlAttribute, AmlElement } from '../aml/reader';
 import type { Cell, CellElement, CellJoint, Mechanism } from './cell';
 import { Timeline, parseTiming } from './timing';
+import { FreeParts } from './parts';
 
 export interface ValueChange { id: string; path: string; value: string | null }
 
@@ -131,6 +132,8 @@ export class Live {
   private readonly badMotions = new Set<string>();
   /** Without a Motion element: false jumps to a new value, true glides to it. */
   glide = false;
+  /** Elements placed, shown and swapped by values (parts.ts). */
+  readonly parts: FreeParts;
 
   constructor(private readonly cell: Cell, now = Date.now()) {
     for (const el of cell.aml.byId.values()) flatten(el.attributes, '', (path, value) => this.values.set(key(el.id, path), value));
@@ -141,6 +144,7 @@ export class Live {
     for (const s of this.sources) {
       if (s.motionId) this.startMotion(s, now, true);
     }
+    this.parts = new FreeParts(cell, id => this.values.get(key(id, 'Value')) ?? null, this.problems, now);
     this.showAlarms();
   }
 
@@ -169,6 +173,7 @@ export class Live {
       direct.push(s);
     }
     this.follow(direct);
+    if (this.parts.apply(changed, now)) this.updateFrames();
     this.showAlarms();
   }
 
@@ -184,8 +189,9 @@ export class Live {
       moves.push([joint, this.at(run, now)]);
       if (now >= run.end) this.timeline.runs.delete(joint);
     }
-    if (!moves.length) return false;
-    this.cell.setJoints(moves);
+    if (moves.length) this.cell.setJoints(moves);
+    const parts = this.parts.tick(now);
+    if (!moves.length && !parts) return false;
     this.updateFrames();
     return true;
   }
