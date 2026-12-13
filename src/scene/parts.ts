@@ -11,6 +11,12 @@
 //  - Motion below Pose, `startMs;durationMs;P0;…;Pn` with P = `x,y,z,rx,ry,rz`: a path run at
 //    constant speed by its length, turning evenly along each segment; the timing rules are the
 //    joints' ones (timing.ts).
+//
+// Riding: a seventh field of Pose names a sibling free part, the carrier; the pose is then
+// relative to the carrier and the part moves with it, and is hidden with it. A path (always in
+// the parent element's frame) that starts after the riding Pose arrived ends the ride (lifting
+// off); one that started before it runs, and the ride resumes at its end, as does a riding Pose
+// arriving while a path goes (setting down), so the two may arrive in either order.
 
 import * as THREE from 'three';
 import type { AmlElement } from '../aml/reader';
@@ -31,14 +37,23 @@ interface Point { p: THREE.Vector3; q: THREE.Quaternion }
 interface Path extends Timed { points: Point[]; /** Cumulative length at each point. */ at: number[] }
 interface Pose { point: Point; carrier: string | null }
 
+interface Ride { carrier: State; rel: THREE.Matrix4; /** When its Pose arrived (wall-clock ms). */ since: number }
+
 interface State {
   part: FreePart;
-  /** Where the part stands in its parent element now. */
+  /** Where the part stands in its parent element now, when it does not ride. */
   point: Point;
+  /** Its own Visible; a hidden carrier hides it too. */
   shown: boolean;
   /** Counts template swaps, so a late one does not undo a newer one. */
   ticket: number;
+  ride: Ride | null;
+  /** A ride that starts when the path going now ends. */
+  pendingRide: Ride | null;
 }
+
+const ONE = new THREE.Vector3(1, 1, 1);
+const matrixOf = (at: Point) => new THREE.Matrix4().compose(at.p, at.q, ONE);
 
 const child = (el: AmlElement, name: string) => el.children.find(c => c.name === name && c.attributes.some(a => a.name === 'Value'));
 
@@ -78,7 +93,7 @@ export class FreeParts {
       if (!entry || !(pose || visible || template)) continue;
       const part: FreePart = { entry, label: el.name, poseId: pose?.id ?? null, visibleId: visible?.id ?? null, templateId: template?.id ?? null, motionId: (pose && child(pose, 'Motion')?.id) || null };
       this.parts.push(part);
-      this.states.set(part, { part, point: { p: entry.group.position.clone(), q: entry.group.quaternion.clone() }, shown: true, ticket: 0 });
+      this.states.set(part, { part, point: { p: entry.group.position.clone(), q: entry.group.quaternion.clone() }, shown: true, ticket: 0, ride: null, pendingRide: null });
     }
     const all = new Set(this.parts.flatMap(p => [p.poseId, p.visibleId, p.templateId].filter((id): id is string => !!id)));
     this.take(all, now, true);
@@ -95,10 +110,19 @@ export class FreeParts {
     let moved = false;
     for (const [state, path] of this.timeline.runs) {
       if (now < path.start) continue;
+      if (state.ride) this.leave(state);                     // lifted off
       this.place(state, this.along(path, now));
       moved = true;
-      if (now >= path.end) this.timeline.runs.delete(state);
+      if (now < path.end) continue;
+      this.timeline.runs.delete(state);
+      const ride = state.pendingRide;
+      if (ride && !this.timeline.queuedOf(state)) {
+        state.pendingRide = null;
+        if (this.reaches(ride.carrier, state)) this.problem(state.part.poseId!, `${state.part.label}: riding on "${ride.carrier.part.label}" comes back to ${state.part.label}`);
+        else state.ride = ride;
+      }
     }
+    if (moved) this.settle();
     return moved;
   }
 
@@ -122,17 +146,72 @@ export class FreeParts {
       if (p.poseId && ids.has(p.poseId)) changed = this.pose(state, now) || changed;
     }
     const moved = this.tick(now);
+    if (changed) this.settle();
     return changed || moved;
   }
 
   private pose(state: State, now: number): boolean {
-    if (this.timeline.held(state, now)) return false;
     const text = this.valueOf(state.part.poseId!)?.trim() ?? '';
     if (!text) return false;
     const pose = this.readPose(text);
     if (!pose) return this.problem(state.part.poseId!, `${state.part.label}: Pose "${text}" is not x;y;z;rx;ry;rz`);
+    if (pose.carrier) return this.board(state, pose, now);
+    if (this.timeline.held(state, now)) return false;
+    state.ride = state.pendingRide = null;
     this.place(state, pose.point);
     return true;
+  }
+
+  /** A riding Pose: rides at once, or when the path going now ends. Not held. */
+  private board(state: State, pose: Pose, now: number): boolean {
+    const { label, poseId } = state.part;
+    const parent = state.part.entry.el.parent;
+    const carrier = [...this.states.values()].find(s => s !== state && s.part.label === pose.carrier && s.part.entry.el.parent === parent);
+    if (!carrier) return this.problem(poseId!, `${label}: Pose rides on "${pose.carrier}", which is no free part beside it`);
+    if (this.reaches(carrier, state)) return this.problem(poseId!, `${label}: riding on "${pose.carrier}" comes back to ${label}`);
+    const ride: Ride = { carrier, rel: matrixOf(pose.point), since: now };
+    if (this.timeline.runs.has(state) || this.timeline.queuedOf(state)) {
+      state.pendingRide = ride;
+      return false;
+    }
+    state.ride = ride;
+    state.pendingRide = null;
+    return true;
+  }
+
+  /** True when `from` is `target` or rides on it, directly or through others. */
+  private reaches(from: State, target: State): boolean {
+    let s: State | null = from;
+    for (let i = 0; s && i <= this.states.size; i++, s = s.ride?.carrier ?? null) if (s === target) return true;
+    return false;
+  }
+
+  /** The ride ends; the part stands where it is, in its parent element. */
+  private leave(state: State): void {
+    const g = state.part.entry.group;
+    state.point = { p: g.position.clone(), q: g.quaternion.clone() };
+    state.ride = null;
+  }
+
+  /** Riders onto their carriers (carriers first), and everyone's visibility. */
+  private settle(): void {
+    const done = new Set<State>();
+    const resolve = (s: State, depth: number): void => {
+      if (done.has(s)) return;
+      done.add(s);
+      const g = s.part.entry.group;
+      const ride = depth <= this.states.size ? s.ride : null;
+      let shown = s.shown;
+      if (ride) {
+        resolve(ride.carrier, depth + 1);
+        const c = ride.carrier.part.entry.group;
+        new THREE.Matrix4().compose(c.position, c.quaternion, ONE).multiply(ride.rel).decompose(g.position, g.quaternion, new THREE.Vector3());
+        g.updateMatrixWorld(true);
+        shown = shown && c.visible;
+      }
+      g.visible = shown;
+    };
+    for (const s of this.states.values()) resolve(s, 0);
   }
 
   private readPose(text: string): Pose | null {
@@ -152,7 +231,13 @@ export class FreeParts {
       this.problem(id, `${state.part.label}: Motion "${text}" is not startMs;durationMs;x,y,z,rx,ry,rz;…`);
       return;
     }
-    this.timeline.announce(state, path, now, atLoad);
+    const ride = state.ride;
+    if (!this.timeline.announce(state, path, now, atLoad)) return;
+    // Started before the riding Pose came: the set-down path came late; the ride resumes at its end.
+    if (ride && path.start <= ride.since) {
+      this.leave(state);
+      state.pendingRide = ride;
+    }
   }
 
   private readPath(text: string, now: number): Path | null {

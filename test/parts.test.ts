@@ -222,4 +222,104 @@ describe('free parts', () => {
       expect(live.problems.at(-1)).toMatch(/Part_A.*Motion/);
     });
   });
+  describe('riding', () => {
+    const turn = '0;1000;0,0,0,0,0,0;1,0,0,0,0,0;1,1,0,0,0,90';
+    /** Part_B's world matrix equals Part_A's world times the riding pose. */
+    function onCarrier(cell: Cell, rider: string, carrier: string, rel: number[]) {
+      const want = group(cell, carrier).matrixWorld.clone()
+        .multiply(frameMatrix({ x: rel[0], y: rel[1], z: rel[2], rx: rel[3], ry: rel[4], rz: rel[5] }));
+      group(cell, rider).updateWorldMatrix(true, false);
+      const got = group(cell, rider).matrixWorld.elements;
+      want.elements.forEach((v, i) => expect(got[i]).toBeCloseTo(v, 9));
+    }
+
+    it('a part rides on its carrier, also through a turn', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '0;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0.1;0;0.05;0;0;0;Part_A' }));
+      const live = new Live(cell, 0);
+
+      onCarrier(cell, 'b', 'a', [0.1, 0, 0.05, 0, 0, 0]);
+      live.apply([value('a-motion', turn)], 0);
+      for (const t of [100, 400, 700, 900, 1000]) {
+        live.tick(t);
+        onCarrier(cell, 'b', 'a', [0.1, 0, 0.05, 0, 0, 0]);
+      }
+      live.apply([value('a-pose', '5;5;0;0;0;180')], 3000);  // a plain carrier Pose too
+      onCarrier(cell, 'b', 'a', [0.1, 0, 0.05, 0, 0, 0]);
+    });
+
+    it('a hidden carrier hides what it carries', async () => {
+      const cell = await cellWith(part('Part_A', 'a') + part('Part_B', 'b', { pose: '0;0;1;0;0;0;Part_A' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('a-visible', 'false')], 100);
+      expect(group(cell, 'b').visible).toBe(false);
+      live.apply([value('a-visible', 'true')], 200);
+      expect(group(cell, 'b').visible).toBe(true);
+    });
+
+    it('a path starting after the ride began lifts the part off', async () => {
+      const cell = await cellWith(part('Part_A', 'a') + part('Part_B', 'b', { pose: '0;0;1;0;0;0;Part_A' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-motion', '2000;1000;0,0,1,0,0,0;0,0,3,0,0,0')], 1500);
+      live.apply([value('a-pose', '1;0;0;0;0;0')], 1600);   // still riding before the path starts
+      expect(local(group(cell, 'b'))).toEqual([1, 0, 1]);
+      live.tick(2500);
+      expect(local(group(cell, 'b'))).toEqual([0, 0, 2]);
+      live.tick(3000);
+      live.apply([value('a-pose', '4;0;0;0;0;0')], 6000);
+      expect(local(group(cell, 'b'))).toEqual([0, 0, 3]);   // left behind
+    });
+
+    it('set down, riding Pose first: the path runs, then the part rides', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '2;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;3;0;0;0' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-pose', '0;0;1;0;0;0;Part_A')], 0);
+      live.apply([value('b-motion', '0;1000;0,0,3,0,0,0;2,0,1,0,0,0')], 500);
+      expect(local(group(cell, 'b'))).toEqual([1, 0, 2]);
+      live.tick(1000);
+      expect(local(group(cell, 'b'))).toEqual([2, 0, 1]);
+      live.apply([value('a-pose', '5;0;0;0;0;0')], 1100);
+      expect(local(group(cell, 'b'))).toEqual([5, 0, 1]);
+    });
+
+    it('set down, path first: the riding Pose counts at the path end, without the hold', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '2;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;3;0;0;0' }));
+      const live = new Live(cell, 0);
+
+      live.apply([value('b-motion', '0;1000;0,0,3,0,0,0;2,0,1,0,0,0')], 0);
+      live.apply([value('b-pose', '0;0;1;0;0;0;Part_A')], 500);
+      expect(local(group(cell, 'b'))).toEqual([1, 0, 2]);
+      live.tick(1000);
+      live.apply([value('a-pose', '5;0;0;0;0;0')], 1100);
+      expect(local(group(cell, 'b'))).toEqual([5, 0, 1]);
+    });
+
+    it('an unknown carrier, or one that comes back to the part, leaves it and is named', async () => {
+      const cell = await cellWith(part('Part_A', 'a', { pose: '0;0;0;0;0;0' }) + part('Part_B', 'b', { pose: '0;0;1;0;0;0;Part_A' }));
+      const live = new Live(cell, 0);
+      const before = live.problems.length;
+
+      live.apply([value('a-pose', '7;0;0;0;0;0;Nobody')], 100);
+      expect(local(group(cell, 'a'))).toEqual([0, 0, 0]);
+      live.apply([value('a-pose', '7;0;0;0;0;0;Part_B')], 200);
+      expect(local(group(cell, 'a'))).toEqual([0, 0, 0]);
+      expect(live.problems.length).toBe(before + 1);        // once per element
+      expect(live.problems.at(-1)).toMatch(/Part_A.*Nobody/);
+      expect(live.tick(300)).toBe(false);                   // nothing hangs
+    });
+
+    it('a part may ride on a part that rides: all follow in the same tick', async () => {
+      const cell = await cellWith(part('Part_C', 'c', { pose: '0;0;0.5;0;0;0;Part_B' }) + part('Part_B', 'b', { pose: '0;0;1;0;0;0;Part_A' }) + part('Part_A', 'a'));
+      const live = new Live(cell, 0);
+
+      live.apply([value('a-motion', turn)], 0);
+      live.tick(700);
+      onCarrier(cell, 'b', 'a', [0, 0, 1, 0, 0, 0]);
+      onCarrier(cell, 'c', 'b', [0, 0, 0.5, 0, 0, 0]);
+      live.apply([value('a-visible', 'false')], 800);
+      expect(group(cell, 'c').visible).toBe(false);
+    });
+  });
 });
