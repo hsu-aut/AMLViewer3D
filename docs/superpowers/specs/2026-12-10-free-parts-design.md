@@ -18,13 +18,15 @@ between two samples.
 - A workpiece shows the template its value names.
 - A part moves along an announced path at constant speed, on time, also when the announcement
   arrives late, as joints do since smooth motion.
+- A workpiece rides on a carrier: it stays exactly on its spot while the carrier moves, also in
+  the conveyor's curves.
 
 ## Non-goals
 
 - Creating elements at run time: a fixed pool in the document (elements added later count after
   Reload, as for all live values).
-- Parts riding on other parts or on joints (`Parent`): the plant computes every pose in world
-  coordinates itself and sends a held part's swing as a path.
+- Parts riding on joints: the plant sends a held part's swing as a path. (Parts riding on other
+  free parts are a goal, see "Riding".)
 - Hiding nodes inside a COLLADA file: the MPS 500 build writes its own files without the carriers
   and start workpieces.
 - Collision, physics, picking parts up in the viewer.
@@ -60,6 +62,33 @@ that has a `Value` attribute. Each is bound to its own NodeId.
   `x,y,z,rx,ry,rz` in the Pose's units. The part runs along the polyline P0…Pn at constant speed
   by path length; its rotation turns evenly along each segment (shortest way). A path without
   length (turning on the spot) gives each segment the same time.
+
+## Riding
+
+Found by the MPS 500 instance while building the plant side: a workpiece sent the carrier's path
+shifted by its spot runs a longer polyline in the conveyor's 90° curves (1158 mm against 1078 mm
+over line, arc, line) and, at constant speed along each polyline, is up to about 37 mm off its spot
+at curve entry and exit. Three ways were weighed: (a) the part rides on the carrier, (b) a time per
+path point, (c) leave the drift. (a) is chosen: the part cannot leave its spot, the plant sends
+nothing while it rides, and a carrier path lost between two samples (AMLOpcUa samples about once
+per second, so of two texts within a second one can be lost) cannot separate the two, which (b)
+cannot promise.
+
+- `Pose` takes an optional seventh field, the name of a sibling free part (same parent element):
+  `x;y;z;rx;ry;rz;Carrier_3`. The pose is then relative to that part's frame and the part moves
+  with it. My call: a field of `Pose`, not an own `Parent` element, so the carrier and the relative
+  pose arrive together; two NodeIds can be sampled in different turns, and a carrier arriving
+  before its pose would put the part somewhere wrong for up to a second.
+- A path (`Motion`) is always in the parent element's frame; when it starts, a ride ends (lifting
+  off). A `Pose` naming a carrier that arrives while a path runs takes effect at the path's end
+  (setting down: the plant writes the riding pose when it starts the path that sets the part down);
+  the 1.5 s hold after the end does not apply to it. The two can arrive in either order (two
+  NodeIds): a path ends a ride only if its `startMs` lies after the moment the riding `Pose`
+  arrived; a path that started earlier (the set-down path arriving one sampling turn after its
+  riding Pose) runs, and the ride resumes at its end.
+- A carrier that is hidden hides what it carries. A part may ride on a part that rides (a chain).
+- A name that is no sibling free part, or a chain that comes back to the part itself: the part
+  stays where it is, and the status line names it.
 
 The geometry an element references with `file#node` keeps that node's own transform from its
 file, as today; the MPS 500 templates and carriers are written with the origin in the node, so
