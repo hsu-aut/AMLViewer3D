@@ -66,7 +66,7 @@ time between the samples.
 InternalElement named `Motion` with one `Value`:
 
 ```
-target;durationMs;startMs
+target;durationMs;startMs;from
 ```
 
 - `target` is in the unit of the joint's value; `Factor`, `Offset` and the limits apply as for
@@ -75,6 +75,8 @@ target;durationMs;startMs
 - `startMs` is when it starts, as Unix milliseconds on the wall clock (the plant and the editor
   run on the same computer, or on synchronised clocks). Without it, the motion starts when the
   value arrives.
+- `from` (may be left out) is where the joint stands when the motion starts, in the unit of
+  `target`; `Factor`, `Offset` and the limits apply to it too.
 
 ```xml
 <InternalElement Name="SwivelArm" ID="dist-swivel">
@@ -92,11 +94,23 @@ it, is joined where it is now: 0.8 s into a 1 s motion the joint stands at 80 % 
 A start still to come holds the joint until then. A motion announced while another still runs
 and starting later takes over at its start, from where the running one is then, so the plant can
 announce the next motion early; one starting at once starts from where the joint is. The same text
-written again is no new motion, so give each motion its own `startMs`. While a motion runs, and for 1.5 s after its end, the joint's plain `Value` is
+written again is no new motion, so give each motion its own `startMs`.
+
+**With `from`.** Sampling once per second keeps only the newest text, so a motion shorter than
+the interval is often seen only after its end; without `from` the joint then jumps to the target.
+With `from` the viewer still shows it: a motion that ended at most 2 s before its text arrives is
+played from that moment, from `from` to `target` over `durationMs`, so it shows up to about a
+second late. One still going is joined at its place between `from` and `target` (0.8 s into a 1 s
+motion: 80 % of the way from `from`), and a queued one begins at `from`. A newer motion counts
+at once, also while an older one is played. A motion that ended longer ago (after a reconnect,
+say) jumps to its target, and at load one already over is ignored, as without `from`. The viewer
+delays nothing else: free parts and plain values stay on time, so a played motion may end a
+little after a part it carries has moved on.
+ While a motion runs, and for 1.5 s after its end, the joint's plain `Value` is
 taken but not shown, so a sample taken during the motion cannot pull it back; a value after that
 counts as usual, so the plant should write the end position to `Value` too. When the document is
 loaded, a motion still on its way is joined and an older one is ignored. A text that does not
-read as `target;durationMs;startMs` (a decimal comma, say) leaves the joint where it is, and the
+read as `target;durationMs;startMs;from` (a decimal comma, say) leaves the joint where it is, and the
 status line names it.
 
 **Without motion data.** For joints whose value element has no `Motion`, a switch above the list

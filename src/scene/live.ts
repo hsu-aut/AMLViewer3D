@@ -51,6 +51,12 @@ interface Run { from: number; to: number; start: number; end: number }
 /** Glide moves over the time since the previous value, within these bounds. */
 const GLIDE_MIN_MS = 100;
 const GLIDE_MAX_MS = 2000;
+/**
+ * A Motion with its start position that ended at most this long before it arrived is played
+ * from the moment it arrives: sampling once per second keeps only the newest text, so short
+ * runs are often seen only after their end. Older ones jump to the target, as without it.
+ */
+export const REPLAY_MS = 2000;
 
 interface AlarmRule {
   name: string;
@@ -125,7 +131,7 @@ export class Live {
   private readonly rules: AlarmRule[] = [];
   private readonly shown = new Map<string, THREE.BoxHelper>();
   /** Joints on their way, by a Motion or gliding (timing.ts: late join, queue, hold, repeated text). */
-  private readonly timeline = new Timeline<CellJoint, Run>((joint, run, at) => ({ ...run, from: this.position(joint, at) }));
+  private readonly timeline = new Timeline<CellJoint, Run>((joint, run, at) => (Number.isNaN(run.from) ? { ...run, from: this.position(joint, at) } : run));
   /** When each followed element's value last came, for Glide. */
   private readonly lastValueAt = new Map<string, number>();
   /** Motion elements whose text did not parse, named once. */
@@ -201,18 +207,28 @@ export class Live {
     this.timeline.stop(joint);
   }
 
-  /** Starts the motion its Motion element announces: `target;durationMs;startMs`. At load only one still on its way. */
+  /**
+   * Starts the motion its Motion element announces: `target;durationMs;startMs[;from]`. With
+   * `from` (where the run began) a run already over when it arrives is played from then (REPLAY_MS)
+   * and one still going is joined between `from` and the target. At load only one still on its way.
+   */
   private startMotion(s: JointSource, now: number, atLoad: boolean): void {
     const text = this.values.get(key(s.motionId!, 'Value'))?.trim() ?? '';
     if (!this.timeline.fresh(s.motionId!, text)) return;
-    const [t, d, st] = text.split(';');
+    const [t, d, st, f] = text.split(';');
     const target = number(t), timing = parseTiming(st, d, now);
-    if (target == null || !timing) {
-      if (!this.badMotions.has(s.motionId!)) this.problems.push(`${s.label}: Motion "${text}" is not target;durationMs;startMs`);
+    const from = f?.trim() ? number(f) : NaN;
+    if (target == null || !timing || from == null) {
+      if (!this.badMotions.has(s.motionId!)) this.problems.push(`${s.label}: Motion "${text}" is not target;durationMs;startMs;from (from may be left out)`);
       this.badMotions.add(s.motionId!);
       return;
     }
-    this.timeline.announce(s.joint, { from: NaN, to: this.target(s, target), ...timing }, now, atLoad);
+    const known = !Number.isNaN(from);
+    if (known && !atLoad && timing.end <= now && now - timing.end <= REPLAY_MS) {
+      timing.end = now + (timing.end - timing.start);
+      timing.start = now;
+    }
+    this.timeline.announce(s.joint, { from: known ? this.target(s, from) : NaN, to: this.target(s, target), ...timing }, now, atLoad);
   }
 
   /** Where the joint is at `now`: on its way, or where it stands. */

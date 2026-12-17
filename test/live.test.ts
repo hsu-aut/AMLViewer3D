@@ -401,3 +401,107 @@ describe('motion', () => {
     expect(joint(cell, 'j1').value).toBeCloseTo(5, 9);
   });
 });
+
+describe('motion with a start position', () => {
+  // Motion as target;durationMs;startMs;from: the plant says where the run began, so a run the
+  // sampling saw only after its end can still be shown.
+  const withMotion = (value: string, motion: string) =>
+    valueElement('j1', 'arm-j1', value, valueElement('Motion', 'arm-j1-m', motion));
+  const motion = (text: string) => ({ id: 'arm-j1-m', path: 'Value', value: text });
+  const value = (text: string) => ({ id: 'arm-j1', path: 'Value', value: text });
+
+  it('a run over when it arrives is played from its start position from that moment', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;800;10000;30')], 11000);
+    live.tick(11000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(30, 9);
+    live.tick(11400);
+    expect(joint(cell, 'j1').value).toBeCloseTo(60, 9);
+    live.tick(11800);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+    expect(live.tick(11801)).toBe(false);
+  });
+
+  it('a run still going is joined between its start position and its target', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;1000;10000;50')], 10500);
+    live.tick(10500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(70, 9);
+  });
+
+  it('a newer Motion counts while an older run is played', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;800;10000;30')], 11000);
+    live.apply([motion('0;500;11100;80')], 11200);
+    live.tick(11200);
+    expect(joint(cell, 'j1').value).toBeCloseTo(64, 9);
+  });
+
+  it('a run that ended more than 2 s before it arrives jumps to its target', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;800;7000;30')], 11000);
+    live.tick(11000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+  });
+
+  it('plain values are held while the played run goes and 1.5 s after it', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;800;10000;30')], 11000);
+    live.tick(11800);
+    live.apply([value('10')], 13200);
+    expect(joint(cell, 'j1').value).toBeCloseTo(90, 9);
+    live.apply([value('20')], 13400);
+    expect(joint(cell, 'j1').value).toBeCloseTo(20, 9);
+  });
+
+  it('a queued run begins at its start position', async () => {
+    const cell = await cellWith(withMotion('0', ''));
+    const live = new Live(cell, 900);
+
+    live.apply([motion('90;1000;1000')], 1000);
+    live.apply([motion('0;1000;2000;80')], 1500);
+    live.tick(2000);
+    expect(joint(cell, 'j1').value).toBeCloseTo(80, 9);
+    live.tick(2500);
+    expect(joint(cell, 'j1').value).toBeCloseTo(40, 9);
+  });
+
+  it('at load a run on its way is joined from its start position, one over is ignored', async () => {
+    const going = await cellWith(withMotion('0', '90;1000;49500;50'));
+    new Live(going, 50000).tick(50000);
+    expect(joint(going, 'j1').value).toBeCloseTo(70, 9);
+
+    const over = await cellWith(withMotion('10', '90;800;49000;30'));
+    expect(new Live(over, 50000).tick(50000)).toBe(false);
+    expect(joint(over, 'j1').value).toBeCloseTo(10, 9);
+  });
+
+  it('Factor, Offset and the limits apply to the start position', async () => {
+    const cell = await cellWith(linked('2').replace(`${attr('Value', '5')}`, `${attr('Value', '0')}${valueElement('Motion', 'feed-m', '')}`));
+    const live = new Live(cell, 9000);
+
+    live.apply([{ id: 'feed-m', path: 'Value', value: '60;1000;10000;10' }], 10500);
+    live.tick(10500);
+    expect(joint(cell, 'j2').value).toBeCloseTo(70, 9);
+  });
+
+  it('a start position that is no number leaves the joint and is named', async () => {
+    const cell = await cellWith(withMotion('30', ''));
+    const live = new Live(cell, 9000);
+
+    live.apply([motion('90;800;10000;x')], 10200);
+    expect(live.tick(10200)).toBe(false);
+    expect(joint(cell, 'j1').value).toBeCloseTo(30, 9);
+    expect(live.problems.some(p => p.includes('target;durationMs;startMs;from'))).toBe(true);
+  });
+});

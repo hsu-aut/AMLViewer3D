@@ -5,7 +5,8 @@
 //  - the same text written again is no new run;
 //  - at load, a run already over is history and dropped; one still on its way is joined;
 //  - a run announced while another runs and starting later waits and begins at its start;
-//    anything else begins now;
+//    anything else begins now (a joint's Motion with `from` that is already over may be played
+//    from now, live.ts REPLAY_MS);
 //  - plain values are held while a run goes and for HOLD_MS after its end, so a sample taken
 //    during the run cannot pull the thing back.
 
