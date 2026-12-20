@@ -5,6 +5,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
 
 - Smooth motion: a joint moves to its target over time when the document announces the motion
